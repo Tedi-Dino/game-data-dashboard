@@ -1,15 +1,15 @@
 # Firebase Security Model
 
-> Updated 2026-10-18 for the Spark (free) plan. The previous revision described the
-> Blaze setup (App Check enforced for Firestore, Cloud Functions doing the writes).
-> That is no longer true and would mislead anyone auditing the live site.
+> Updated 2026-11-22 for `main` (Blaze / paid-tier mainline). The Spark
+> (free-tier) fallback remains on the `free-tier` branch (`docs/free-tier-plan.md`).
 
 ## Overview
 
-The app uses Firebase for authentication and Firestore for storage. On Spark the
-Cloud Functions backend is not usable (billing disabled), so the security
-boundary is exactly two things: Firestore rules and the admin UID check inside
-them. Everything in the browser is UX, not enforcement.
+The app uses Firebase Authentication, Cloud Firestore, and (on `main` / Blaze)
+Cloud Functions + Cloud Scheduler. The real security boundaries are server-side:
+`firestore.rules`, Firebase Auth + `ADMIN_UIDS` checks in Cloud Functions,
+per-admin rate limits (`claimFunctionQuota`), and Secret Manager. Everything in
+the browser UI is UX, not enforcement.
 
 ## Security Layers
 
@@ -38,36 +38,50 @@ Rules live in `firestore.rules` and are deployed through `firebase.json`.
 > **bypasses these rules entirely**. That is why it dry-runs by default and only
 > writes with `--apply`. Never point it at a project you do not own.
 
-### 3. App Check — deliberately UNENFORCED
+### 3. App Check — deliberately disabled on both Firestore and Cloud Functions
 
 For this project, `firestore.googleapis.com` App Check enforcement is
-`UNENFORCED`, and the browser never initialises App Check
-(`FEATURES.APP_CHECK = false`).
+`UNENFORCED`, the browser never initialises App Check (`FEATURES.APP_CHECK = false`),
+and both `onCall` Cloud Functions (`getAiRecommendations`, `syncSteamData`) set
+`enforceAppCheck: false` and `consumeAppCheckToken: false` (client calls pass
+`limitedUseAppCheckTokens: FEATURES.APP_CHECK`).
 
 Reason: the reCAPTCHA Enterprise token request pulls `www.google.com`, which never
 completes on a mainland network. With enforcement on, the SDK waits for a token
-that never arrives and every read fails or hangs — the page renders but all data
-is empty. See `docs/free-tier-plan.md` §2.1 for the measurements.
+that never arrives and Firestore reads or callable requests hang or fail. See
+`docs/free-tier-plan.md` §2.1 for the measurements.
 
-Consequence: public reads are not attested. That is acceptable here because the
-data is already intentionally public and there is no billable backend to abuse.
-Do not re-enable enforcement before confirming token issuance in the App Check
-console.
+Consequence: public Firestore reads are not attested, and callables rely on
+Firebase Auth ID tokens + `ADMIN_UIDS` + `claimFunctionQuota` instead of App Check
+tokens. That is acceptable here because read data is intentionally public and all
+privileged/billable Cloud Functions reject non-admin callers before reading secrets
+or calling external APIs. Do not re-enable enforcement before confirming token
+issuance in the App Check console across your target networks.
 
-### 4. Cloud Functions — billing disabled (stale metadata may remain)
+### 4. Cloud Functions (`main` / Blaze active path)
 
-`functions/` is frozen reference code for the optional Blaze path. Billing is
-disabled (`billingEnabled=false`), so there is no working Functions backend:
-`firebase functions:list` can still show the three legacy **ACTIVE** function
-entries from the paid period, but the Cloud Scheduler API returns **403**. Treat
-those entries as metadata, not as running jobs; do not assume callables or the
-daily sync are available.
+On `main` (`firebase.json` includes `"functions": { "source": "functions" }`),
+three functions back the paid-tier features:
 
-If the project ever returns to Blaze, the original model applies again: admin UID
-check at the start of each callable, App Check with limited-use tokens, per-admin
-cooldown and daily quotas, secrets in Secret Manager, and input validation before
-any external API call. The Cloud Functions runtime service account also needs
-`roles/firebaseappcheck.tokenVerifier`.
+- **`getAiRecommendations`** (`onCall`, `maxInstances: 2`, `concurrency: 2`)
+- **`syncSteamData`** (`onCall`, `maxInstances: 1`, `concurrency: 1`)
+- **`scheduledSteamSync`** (`onSchedule`, daily `04:00 Asia/Shanghai`)
+
+Server-side controls enforced by `functions/index.js`:
+
+- **Auth & admin gate**: every `onCall` function checks `request.auth` and
+  `ADMIN_UIDS.includes(request.auth.uid)` before accessing secrets or external APIs.
+- **Rate limits**: `claimFunctionQuota` enforces per-admin cooldown and daily caps
+  in `functionRateLimits` (`aiRecommendations`: 60s cooldown / 30/day;
+  `steamSync`: 10m cooldown / 12/day), with expired records purged during scheduled sync.
+- **Secrets**: `DEEPSEEK_API_KEY` and `STEAM_API_KEY` live in Firebase Secret Manager.
+- **Input validation & timeouts**: `getAiRecommendations` validates field types/lengths;
+  outbound DeepSeek (45s) and Steam (20s) HTTP requests enforce explicit timeouts.
+- **Admin SDK writes**: Cloud Functions write `steamPlaytime*` and `metadata/*`
+  server-side; client writes to `steamPlaytime*` remain denied in `firestore.rules`.
+
+*(If running on the `free-tier` Spark fallback branch instead, Cloud Functions are
+disabled and `tools/steam_sync/sync.mjs` handles Steam sync locally.)*
 
 ### 5. Client-Side UI (Defense in Depth)
 
@@ -88,10 +102,11 @@ any external API call. The Cloud Functions runtime service account also needs
   it keeps the newest Firestore snapshot that arrived during the import and
   applies it afterwards. Dropping that snapshot left the table and charts stuck
   on pre-import (or mid-delete) data.
-- **AI fallback** on Spark calls DeepSeek directly from the admin's browser with
-  the admin's own key. The request aborts after 60 seconds; the key stays in
-  `localStorage` and is visible to anyone using that browser profile (known
-  trade-off, admin-only UI).
+- **AI local fallback** calls DeepSeek directly from the admin's browser when
+  local mode is enabled (or if the Cloud Function fails and a local key is
+  configured, or on the `free-tier` branch). The request aborts after 60 seconds;
+  the key stays in `localStorage` and is visible to anyone using that browser
+  profile (known trade-off, admin-only UI).
 
 ## Repository Hygiene (2026-10-25 maintenance)
 

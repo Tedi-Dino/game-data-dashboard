@@ -21,7 +21,7 @@ export const triggerSteamSync = async () => {
         return { error: '当前为 Firebase 免费套餐，无法从浏览器触发同步。请在本机运行 tools/steam_sync/sync.mjs。' };
     }
     try {
-        const fn = httpsCallable(functions, 'syncSteamData', { limitedUseAppCheckTokens: true });
+        const fn = httpsCallable(functions, 'syncSteamData', { limitedUseAppCheckTokens: FEATURES.APP_CHECK });
         const result = await fn();
         const data = result?.data;
         if (!data) return { error: 'Steam同步返回了空响应。' };

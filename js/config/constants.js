@@ -1,24 +1,24 @@
 // Admin UIDs that have write access
 export const ADMIN_UIDS = ['ZPyHfPGUI4elNvRN2Q30ZqfzT6X2'];
 
-// Firebase plan feature switches — see docs/free-tier-plan.md.
-// Spark (free) has no Cloud Functions and no Cloud Scheduler, so the browser
-// must never depend on a callable. Flip these back after upgrading to Blaze:
-//   Blaze: {STEAM_SYNC: true, SCHEDULED_SYNC: true, AI_LOCAL_ONLY: false}
-//   Spark: {STEAM_SYNC: false, SCHEDULED_SYNC: false, AI_LOCAL_ONLY: true}
+// Firebase plan feature switches — Blaze (paid-tier) is the primary branch (`main`),
+// while `free-tier` (Spark) is kept as the fallback branch (see docs/free-tier-plan.md).
+//   Blaze (main / paid-tier): {STEAM_SYNC: true, SCHEDULED_SYNC: true, AI_LOCAL_ONLY: false}
+//   Spark (free-tier):        {STEAM_SYNC: false, SCHEDULED_SYNC: false, AI_LOCAL_ONLY: true}
 export const FEATURES = {
     // Manual Steam sync via the `syncSteamData` Cloud Function.
-    STEAM_SYNC: false,
+    STEAM_SYNC: true,
     // Daily 04:00 `scheduledSteamSync` run by Cloud Scheduler.
     // Requires STEAM_SYNC: without Cloud Functions there is nothing to schedule.
-    SCHEDULED_SYNC: false,
-    // AI recommendations skip the Cloud Function and call DeepSeek directly
-    // from the browser with the user's own API key.
-    AI_LOCAL_ONLY: true,
-    // App Check (reCAPTCHA Enterprise). Off on Spark: the token request pulls
-    // www.google.com/recaptcha, which never completes on a mainland network, and
-    // Firestore then waits on a token it will never get. Firestore enforcement
-    // is also UNENFORCED for this project — see docs/free-tier-plan.md §2.
+    SCHEDULED_SYNC: true,
+    // AI recommendations call the Cloud Function first on Blaze (falls back to
+    // local DeepSeek API key if configured).
+    AI_LOCAL_ONLY: false,
+    // App Check (reCAPTCHA Enterprise). Kept off deliberately even on Blaze:
+    // the token request pulls www.google.com/recaptcha, which never completes on
+    // a mainland network, and Firestore/Functions would block on missing tokens.
+    // Firestore enforcement is UNENFORCED and Cloud Functions enforceAppCheck
+    // is false; callables remain guarded by Firebase Auth + ADMIN_UIDS + quotas.
     APP_CHECK: false,
 };
 

@@ -60,6 +60,23 @@ describe("FEATURES switches", () => {
                 "firebase.json has no functions block but SCHEDULED_SYNC is on");
         }
     });
+
+    it("keeps App Check settings coherent across browser and Cloud Functions", () => {
+        const { FEATURES } = constants;
+        const fnSrc = read("functions/index.js");
+        const steamSrc = read("js/services/steam.js");
+        const recSrc = read("js/services/recommendations.js");
+
+        assert.match(steamSrc, /limitedUseAppCheckTokens:\s*FEATURES\.APP_CHECK/);
+        assert.match(recSrc, /limitedUseAppCheckTokens:\s*FEATURES\.APP_CHECK/);
+
+        if (!FEATURES.APP_CHECK) {
+            assert.doesNotMatch(fnSrc, /enforceAppCheck:\s*true/,
+                "functions/index.js must not enforce App Check when FEATURES.APP_CHECK is false");
+            assert.doesNotMatch(fnSrc, /consumeAppCheckToken:\s*true/,
+                "functions/index.js must not consume App Check tokens when FEATURES.APP_CHECK is false");
+        }
+    });
 });
 
 describe("browser never reaches a non-existent callable", () => {

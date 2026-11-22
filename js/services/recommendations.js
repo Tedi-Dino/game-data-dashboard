@@ -156,7 +156,7 @@ const callCloudFunction = async (customPrompt, promptData) => {
     const thinking = isThinkingMode();
 
     try {
-        const fn = httpsCallable(functions, 'getAiRecommendations', { limitedUseAppCheckTokens: true });
+        const fn = httpsCallable(functions, 'getAiRecommendations', { limitedUseAppCheckTokens: FEATURES.APP_CHECK });
         const result = await fn({ passedGames, unpassedGames, passedDramas, unpassedDramas, customPrompt, thinking });
         const data = result.data;
 

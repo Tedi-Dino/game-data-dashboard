@@ -1,12 +1,11 @@
 # Firebase Spark（免费套餐）改造方案
 
-> **状态（2026-10-18）：长期主线。** 项目确定以后主要运行在 Spark 免费套餐，
-> 本文档描述的不是一次性降级动作，而是常态能力边界。Blaze 仍作为可选分支保留，
-> 任何时刻可以按 §8 升回去，但新功能一律先满足免费版。
+> **状态（2026-11-22 更新）：** 由于项目每月有 $10 USD 赠金，主线已重新切换回
+> **`main`（Blaze 付费版 / paid-tier）**，且 `free-tier` 的前端修复与优化已完整迁移至 `main`。
+> 本文档现作为 **`free-tier`（Spark 免费套餐）备用分支** 的设计参考保留。
 >
-> 本文档据 2026-10-17 的设计结论重建 —— 原文件在当天的分支切换事故中丢失。
-> 目标：在不删代码、不改数据模型的前提下，让站点在 Spark 免费套餐下完整可用；
-> 升回 Blaze 时只需翻转一个常量。
+> 目标：在不删代码、不改数据模型的前提下，通过 `FEATURES` 开关让同一套前端在
+> Blaze（`main`）与 Spark（`free-tier`）之间平滑切换。
 
 ## 1. 背景
 
@@ -162,8 +161,11 @@ firebase deploy --only hosting,firestore:rules
 4. `firebase functions:secrets:set DEEPSEEK_API_KEY` / `STEAM_API_KEY` 重新配置
 5. 如果你曾经自行创建本机 Steam 同步计划任务，停用它，避免两条路径同时写入；
    仓库从未自动创建该任务
-6. 确认 reCAPTCHA Enterprise 能签发令牌后，再把 `FEATURES.APP_CHECK` 置 `true`，
-   并把 Firestore 的 App Check `enforcementMode` 调回 `ENFORCED`（先确认再强制）
+6. 如继续保持 App Check 关闭（推荐在国内网络环境下保持关闭），保持 `FEATURES.APP_CHECK = false`、
+   `functions/index.js` 中 `enforceAppCheck: false` / `consumeAppCheckToken: false`（前端
+   `httpsCallable` 传 `limitedUseAppCheckTokens: FEATURES.APP_CHECK`）以及 Firestore
+   `UNENFORCED`。若未来要开启 App Check，必须先确认 reCAPTCHA Enterprise 能签发令牌，
+   再同时开启 `FEATURES.APP_CHECK`、`functions/index.js` 的 `enforceAppCheck` 与 Firestore `ENFORCED`。
 
 ## 9. 验收清单
 

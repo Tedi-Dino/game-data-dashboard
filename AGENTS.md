@@ -35,20 +35,21 @@ Note for Windows PowerShell:
 Common deploy commands:
 
 ```bash
-firebase deploy --only hosting,firestore:rules   # the Spark (free) release
-firebase deploy --only hosting
-firebase deploy --only firestore:rules
+firebase deploy --only hosting,functions         # routine Blaze (paid-tier) release
+firebase deploy --only hosting                   # frontend-only release
+firebase deploy --only firestore:rules           # security rules (deliberate)
 ```
 
 > **Caution:** `firebase.json` wires `firestore.rules` into the deploy, so a bare
 > `firebase deploy` silently republishes your security rules from this repo. If
 > the committed rules are stale or edited, that changes the live permission
-> boundary. Prefer `--only hosting` for routine releases and deploy rules
-> deliberately with `firebase deploy --only firestore:rules`.
+> boundary. Prefer `--only hosting,functions` or `--only hosting` for routine
+> releases and deploy rules deliberately with `firebase deploy --only firestore:rules`.
 
-> **Spark plan:** `firebase.json` intentionally has **no `functions` block** —
-> Cloud Functions need a billing account and would fail the whole deploy. See
-> "Firebase Plan" below and `docs/free-tier-plan.md` before adding it back.
+> **Blaze plan (`main` / paid-tier):** `firebase.json` includes
+> `"functions": { "source": "functions" }` on `main`. The Spark (free-tier)
+> configuration lives on the `free-tier` branch (where `functions` is omitted);
+> see "Firebase Plan" below and `docs/free-tier-plan.md`.
 
 > **Admin UIDs** live in three places that must stay identical: `firestore.rules`,
 > `functions/index.js` (`ADMIN_UIDS`) and `js/config/constants.js` (`ADMIN_UIDS`).
@@ -57,49 +58,49 @@ firebase deploy --only firestore:rules
 
 ## Firebase Plan
 
-**Policy (2026-10-18): Spark is the default and the long-term plan.** The online
-site is expected to stay on the free tier; Blaze is an optional branch that must
-keep working, not the baseline every change is designed against. New features
-must therefore work without Cloud Functions, Cloud Scheduler or Secret Manager —
-if a feature cannot, it has to degrade visibly (hidden entry point or local
-substitute), never as a silent no-op.
+**Policy (2026-11-22): `main` (Blaze / paid-tier) is now the primary branch and
+default plan** (covered by monthly $10 USD credit). The `free-tier` branch
+(Spark) is retained as a fallback, so keeping `FEATURES` switches intact ensures
+frontend fixes can still be shared cleanly without breaking Spark compatibility.
 
-The project runs on **Spark (free)**. The only capability that disappears is
-Cloud Functions (and Cloud Scheduler / Secret Manager with it), so every
-browser-side callable is behind a switch in `js/config/constants.js`:
+The `main` branch runs on **Blaze (paid-tier)** with Cloud Functions, Cloud
+Scheduler, and Secret Manager enabled. Every browser-side callable remains
+behind a switch in `js/config/constants.js`:
 
 ```js
 export const FEATURES = {
-    STEAM_SYNC: false,       // manual Steam sync via Cloud Function
-    SCHEDULED_SYNC: false,   // daily 04:00 Cloud Scheduler run
-    AI_LOCAL_ONLY: true,     // AI recommendations call DeepSeek from the browser
+    STEAM_SYNC: true,        // manual Steam sync via Cloud Function
+    SCHEDULED_SYNC: true,    // daily 04:00 Cloud Scheduler run
+    AI_LOCAL_ONLY: false,    // Cloud Function first, browser DeepSeek fallback
     APP_CHECK: false,        // reCAPTCHA Enterprise App Check init
 };
 ```
 
 - `SCHEDULED_SYNC` without `STEAM_SYNC` throws at import time — a schedule with
   nothing to run would fail silently.
-- `tools/tests/free-tier.test.mjs` asserts that a `firebase.json` without a
-  `functions` block can never ship with these switches on.
-- **App Check is off deliberately.** Firestore's App Check enforcement is
-  `UNENFORCED` for this project: the reCAPTCHA Enterprise token request pulls
-  `www.google.com`, which never completes on a mainland network, and Firestore
-  then waits forever for a token. With enforcement left on, every read returns
-  `permission-denied` and the dashboard shows nothing. See
-  `docs/free-tier-plan.md` §2.1 before turning either back on.
-- **Paid-only UI must not be visible.** `#steam-sync-btn` stays hidden unless
-  `STEAM_SYNC` is on, and the AI column of the `接下来` modal is hidden for
-  non-admins (the DeepSeek key lives in the admin's browser on this plan), so a
-  visitor never sees an entry point that can only fail.
-- Going back to Blaze: restore `"functions": { "source": "functions" }`, flip the
-  switches to `{STEAM_SYNC: true, SCHEDULED_SYNC: true, AI_LOCAL_ONLY: false}`,
-  re-set both secrets, disable any local scheduled task you created yourself,
-  and only then verify App Check tokens work before setting `APP_CHECK: true` +
-  `ENFORCED`.
+- `tools/tests/free-tier.test.mjs` asserts that `FEATURES` stays coherent with
+  `firebase.json` and `functions/index.js`.
+- **App Check is off deliberately.** `FEATURES.APP_CHECK` is `false`,
+  Firestore's App Check enforcement is `UNENFORCED`, and `functions/index.js`
+  sets `enforceAppCheck: false` and `consumeAppCheckToken: false` on both
+  `onCall` functions (`httpsCallable` passes `limitedUseAppCheckTokens: FEATURES.APP_CHECK`).
+  Reason: reCAPTCHA Enterprise pulls `www.google.com`, which never completes on
+  a mainland network, causing Firestore reads and Cloud Function calls to hang
+  or fail. Both Cloud Functions remain protected by Firebase Auth + `ADMIN_UIDS`
+  checks + `claimFunctionQuota` cooldown/daily limits. See `docs/free-tier-plan.md`
+  §2.1 before re-enabling App Check.
+- **Role-gated UI:** `#steam-sync-btn` is shown only to admins when
+  `STEAM_SYNC` is on, and the AI column of the `接下来` modal is shown only to
+  admins (both the Cloud Function and local fallback are admin-only), so visitors
+  never see an entry point they cannot call.
+- Switching to Spark (`free-tier` branch): omit `"functions"` in
+  `firebase.json`, set `{STEAM_SYNC: false, SCHEDULED_SYNC: false, AI_LOCAL_ONLY: true, APP_CHECK: false}`,
+  and run `node tools/steam_sync/sync.mjs --apply` locally when needed.
 
-**Do not delete `functions/`.** The code is frozen but still authoritative for
-the Blaze path, and `tools/tests/config-consistency.test.mjs` reads it for the
-admin UID, AI prompt and Steam ID assertions.
+**Keep `tools/steam_sync/` working alongside `functions/`.** `functions/` is
+authoritative on `main` (Blaze), while `tools/steam_sync/` remains available for
+local runs and the `free-tier` fallback; `tools/tests/config-consistency.test.mjs`
+asserts admin UID, AI prompt, and Steam ID consistency across them.
 
 ## Codex Working Notes
 
@@ -228,17 +229,16 @@ Drama items (`type: 'drama'`) calculate `playTime` from
 
 Two paths, same maths:
 
-- **Blaze:** `syncSteamData` is an admin-only callable that fetches the Steam
-  library, fuzzy-matches local items, binds `steam_app_id`, raises `playTime`
-  when `steam_override !== false`, and checks achievements to update
-  `fullyCompleted`. `scheduledSteamSync` runs daily at 4:00 AM CST.
-- **Spark (default):** the Functions backend is not usable (billing disabled;
-  legacy ACTIVE metadata may still be listed, and Scheduler API returns 403).
-  The browser only shows the last-sync line, and
-  `node tools/steam_sync/sync.mjs --apply` does the work from this machine. Run it
-  manually or create your own scheduled task; the repository does not install
-  one, and this machine has no matching registered task by name/arguments. The
-  in-page sync button is never rendered on this plan.
+- **Blaze (default on `main`):** `syncSteamData` is an admin-only callable that
+  fetches the Steam library, fuzzy-matches local items, binds `steam_app_id`,
+  raises `playTime` when `steam_override !== false`, and checks achievements to
+  update `fullyCompleted`. `scheduledSteamSync` runs daily at 4:00 AM CST via
+  Cloud Scheduler. Disable any local scheduled sync task when Blaze is active to
+  avoid duplicate runs.
+- **Spark (`free-tier` fallback):** the Functions backend is not usable (billing
+  disabled; Scheduler API returns 403). The browser only shows the last-sync
+  line, and `node tools/steam_sync/sync.mjs --apply` does the work from this
+  machine. The in-page sync button is hidden when `STEAM_SYNC` is `false`.
 
 Both paths share `functions/steam-sync-core.js` (name matching) and
 `functions/steam-playtime.js` (delta maths), so they cannot drift into computing
@@ -246,14 +246,16 @@ different playtimes.
 
 ## AI Recommendations
 
-The `接下来` modal calls `getAiRecommendations`. On Spark
-(`FEATURES.AI_LOCAL_ONLY`) it calls DeepSeek directly from the browser with the
-admin's own API key, shown behind the gear icon. On Blaze the Cloud Function is
-the primary path and the browser call is the fallback.
+The `接下来` modal calls `getAiRecommendations`. On `main` (Blaze,
+`FEATURES.AI_LOCAL_ONLY = false`), the Cloud Function (`getAiRecommendations`)
+is the primary path using Secret Manager's `DEEPSEEK_API_KEY`, with the browser
+DeepSeek call available as a local fallback (or when local mode is checked in
+settings). On `free-tier` (Spark, `FEATURES.AI_LOCAL_ONLY = true`), it calls
+DeepSeek directly from the browser with the admin's own API key, shown behind
+the gear icon.
 
-The whole AI column is hidden for non-admins on the free plan — a visitor has no
-key, so the panel could only ever return "未配置 API Key". The backlog list takes
-the full width instead.
+The whole AI column is hidden for non-admins — both the Cloud Function and the
+local key flow are admin-only, so visitors only see the full-width backlog list.
 
 > **Security note**: The DeepSeek API key stored in `localStorage` is visible to
 > anyone using that browser profile. The AI section is admin-only in the UI, so

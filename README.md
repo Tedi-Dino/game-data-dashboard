@@ -4,11 +4,10 @@
 
 在这里**视奸**我的游戏记录吧：
 
-**在线版（Firebase 免费套餐）**: [game-data-dashboard.web.app](https://game-data-dashboard.web.app)
+**在线版（Firebase Blaze / paid-tier 主线）**: [game-data-dashboard.web.app](https://game-data-dashboard.web.app)
 
-> **套餐定位（2026-10-18 起）**：本项目长期运行在 Firebase **Spark（免费）套餐**，
-> 免费版是主线；Blaze（付费）只作为可选分支保留，不再是默认前提。
-> 具体差异见下方「免费版能力边界」。
+> **套餐定位（2026-11-22 起）**：得益于每月 $10 USD 赠金，本项目今后主要使用 **`main` 分支（Blaze 付费版 / paid-tier）** 作为长期主线运行；原 **`free-tier` 分支（Spark 免费版）** 的前端修复与优化已完整迁移至 `main`，`free-tier` 分支仍保留作为无计费备用路线。
+> 具体能力差异见下方「付费版与免费版能力对照」。
 
 -----
 
@@ -30,31 +29,31 @@
 - **📊 全方位数据可视化** — 通过 KPI 卡片、环形图、条形图和趋势图，直观展示消费、时间、平台分布、游戏类型偏好等信息。
 - **💡 特色探索功能**:
   - **那年今日** — 回顾往年同期的游戏足迹，看看历史上的今天你沉迷于哪款大作。
-  - **接下来玩** — 汇总你的待玩清单；管理员还可用 AI 推荐（免费版由浏览器直连 DeepSeek，需要自备 API Key，访客看不到该面板）。
+  - **接下来玩** — 汇总你的待玩清单；管理员还可用 AI 推荐（`main` / Blaze 下默认通过 Cloud Function 调用 DeepSeek，也可在设置中切换本地 Key 直连；访客仅见待玩清单）。
 - **⭐ 更精细的数据维度**:
   - **游戏状态** — 精确追踪游戏是"正在玩"、"待玩"、"已通关"还是"已弃坑"。
   - **个人评分** — 为您的游戏打分（1-10分，支持半星），让数据更具个人色彩，并用于AI推荐分析。
-  - **🏆 全成就追踪** — 标记已达成100%成就的游戏。Steam 游戏由本机同步脚本自动检测，其他平台手动标记。数据表中全成就行以金色边框+脉冲动画高亮显示。
+  - **🏆 全成就追踪** — 标记已达成100%成就的游戏。Steam 游戏由云端/同步脚本自动检测，其他平台手动标记。数据表中全成就行以金色边框+脉冲动画高亮显示。
 - **🎭 剧集追踪** — 除了游戏，还可以追踪您观看的剧集，自动计算观看时长。
 - **📥 灵活的导入/导出** — 支持 CSV 格式的数据迁移和备份。
 
 -----
 
-## 🆓 免费版能力边界
+## 💳 付费版（main 主线）与免费版能力对照
 
-站点长期运行在 Spark（免费）套餐，能力差异全部收敛到 `js/config/constants.js` 的 `FEATURES` 开关：
+`main` 分支默认运行在 **Blaze（paid-tier）**，`free-tier` 分支运行在 **Spark（免费版）**。两条分支共用一套前端源码，能力差异全部收敛到 `js/config/constants.js` 的 `FEATURES` 开关：
 
-| 能力 | 免费版（当前） | 需要 Blaze |
+| 能力 | Blaze / `main`（当前主线） | Spark / `free-tier`（备用分支） |
 | --- | --- | --- |
-| 页面托管 / 自定义域名 | ✅ | — |
-| Google 登录 | ✅ | — |
-| Firestore 实时同步（50k 读 / 20k 写 每天） | ✅ | — |
-| 图表、KPI、CSV 导入导出 | ✅ | — |
-| Steam 数据同步 | 🖥️ 本机手动运行 `tools/steam_sync/sync.mjs`（可自行加计划任务，仓库不创建） | ☁️ 页内一键同步 + Blaze 代码中的每日 04:00 云端任务（需计费部署） |
-| AI 推荐 | 🖥️ 浏览器直连 DeepSeek，Key 存在本机，仅管理员可见 | ☁️ 云函数持 Key（当前实现仍只对管理员开放） |
-| App Check | ❌ 关闭（国内取不到 reCAPTCHA 令牌） | ⚠️ 需先验证令牌可签发 |
+| 页面托管 / 自定义域名 | ✅ | ✅ |
+| Google 登录 | ✅ | ✅ |
+| Firestore 实时同步 | ✅ | ✅（50k 读 / 20k 写 每天） |
+| 图表、KPI、CSV 导入导出 | ✅ | ✅ |
+| Steam 数据同步 | ☁️ 页内一键同步 + 每日 04:00 Cloud Scheduler 自动同步 | 🖥️ 本机手动运行 `tools/steam_sync/sync.mjs` |
+| AI 推荐 | ☁️ 默认走 Cloud Function（Secret Manager 存 Key，支持本地 Key 兜底），仅管理员可见 | 🖥️ 浏览器直连 DeepSeek（本机存 Key），仅管理员可见 |
+| App Check | ❌ 默认关闭（`APP_CHECK: false` / `enforceAppCheck: false`，避免国内无法拉取 reCAPTCHA 令牌导致阻塞） | ❌ 关闭 |
 
-页面上不会出现用不了的入口：免费版下 Steam 同步按钮不显示，AI 推荐面板对访客隐藏（只留待玩清单），避免"点了没反应"。
+页面上不会出现不可用入口：管理员登录且 `STEAM_SYNC` 为 `true` 时显示页内同步按钮；AI 推荐面板始终仅对管理员显示，访客只看到占满宽度的待玩清单。
 
 -----
 
@@ -75,9 +74,9 @@ js/
 │   ├── firestore.js          # Firestore 实时监听、CRUD 操作
 │   ├── csv.js                # CSV 导入/导出
 │   ├── csv-parse.js          # CSV 解析（纯函数，可单测）
-│   ├── steam.js              # Steam 同步入口（免费版仅保留状态展示）
+│   ├── steam.js              # Steam 同步入口（Cloud Function 调用 + 状态监听）
 │   ├── steam-playtime.js     # Steam 时长增量监听
-│   ├── recommendations.js    # AI 推荐（免费版浏览器直连 DeepSeek）
+│   ├── recommendations.js    # AI 推荐（Blaze 走 Cloud Function，支持本地 Key 兜底）
 │   └── recommendation-parse.js  # 推荐 JSON 解析（纯函数，可单测）
 ├── charts/
 │   ├── setup.js              # Chart.js 配置
@@ -132,7 +131,7 @@ js/
 
 - **AI 推荐**
   - **工作流程**: 点击"接下来玩"时，应用整理您最近3个月内通关的游戏（名称、时长、评分）和所有状态为"待玩"的游戏列表。
-  - **后端处理**: 免费套餐下由浏览器直接调用大语言模型（DeepSeek），使用你自己填写的 API Key；升级到 Blaze 后可改走 Firebase Cloud Function，Key 不再暴露在浏览器里。
+  - **后端处理**: 在 `main`（Blaze / paid-tier）下默认由 Firebase Cloud Function 调用大语言模型（DeepSeek），API Key 托管在 Secret Manager 中（也支持在设置里配置本地 Key 作为兜底或切换到直连模式）；在 `free-tier` 分支下则由浏览器直接调用 DeepSeek。
 
 -----
 
@@ -155,25 +154,32 @@ js/
 
 ## 🔧 如何自行部署
 
-**⚠️ 安全提示：** 以下步骤中的代码片段包含了您项目的敏感凭证。**请勿将填写有真实凭证的文件直接上传到公开的 Git 仓库。** Firebase Web API Key 本身可以公开，真正的边界是 `firestore.rules` 与管理员 UID；App Check 可选，但开启前请先确认能取到令牌（见 `docs/free-tier-plan.md` §2.1）。
+**⚠️ 安全提示：** 以下步骤中的代码片段包含了您项目的敏感凭证。**请勿将填写有真实凭证的文件直接上传到公开的 Git 仓库。** Firebase Web API Key 本身可以公开，真正的边界是 `firestore.rules`、管理员 UID 与 Cloud Functions 鉴权限流；App Check 默认关闭（原因见 `docs/free-tier-plan.md` §2.1）。
 
-1. **创建Firebase项目**: 前往 [Firebase 控制台](https://console.firebase.google.com/) 创建一个新项目 (免费的 Spark 套餐即可)。
+1. **创建Firebase项目**: 前往 [Firebase 控制台](https://console.firebase.google.com/) 创建一个项目并关联 Blaze（按量付费）结算账号（`main` 主线使用 Cloud Functions 与 Cloud Scheduler；若只需静态免费版，可切换至 `free-tier` 分支）。
 
 2. **创建Web应用**: 在项目设置中，点击 `</>` 图标创建一个Web应用，并复制生成的 `firebaseConfig` 对象。
 
-3. **启用服务**: 在控制台启用 **Firestore Database** 和 **Authentication**。在 Authentication 的 "Sign-in method" 标签页中，启用 **Google** 作为登录提供商。AI 推荐在免费套餐下由浏览器直连 DeepSeek，**不需要**启用 Functions。
+3. **启用服务**: 在控制台启用 **Firestore Database**、**Authentication**（启用 **Google** 登录提供商）、**Cloud Functions** 与 **Cloud Scheduler**。
 
-4. **配置代码**: 打开 `js/config/firebase.js` 文件，将第2步中复制的 `firebaseConfig` 粘贴到对应的位置。
+4. **配置代码与密钥**:
+   - 打开 `js/config/firebase.js`，将第2步复制的 `firebaseConfig` 粘贴到对应位置。
+   - 在 Firebase CLI 配置云函数所需的两个 Secret：
+     ```bash
+     firebase functions:secrets:set DEEPSEEK_API_KEY
+     firebase functions:secrets:set STEAM_API_KEY
+     ```
 
 5. **成为管理员**:
    1. 部署或在本地打开应用，使用您的Google账号**登录一次**。
    2. 回到 Firebase 控制台的 `Authentication -> Users` 页面，找到您的账号并复制其 `UID`。
-   3. 将复制的 `UID` 粘贴到 `js/config/constants.js` 的 `ADMIN_UIDS` 数组里。
+   3. 将复制的 `UID` 同步填入 `js/config/constants.js`、`functions/index.js`（`ADMIN_UIDS`）和 `firestore.rules`。
 
-6. **部署**: 使用 Firebase CLI 部署（免费套餐版本已移除 functions 段）：
+6. **部署**: 使用 Firebase CLI 部署前端与云函数（`main` 分支的 `firebase.json` 已包含 `functions` 段）：
    ```bash
-   firebase deploy --only hosting,firestore:rules
-   firebase deploy --only hosting
+   firebase deploy --only hosting,functions   # 日常发布（Blaze 主线）
+   firebase deploy --only hosting             # 仅更新前端
+   firebase deploy --only firestore:rules     # 显式更新安全规则
    ```
 
    > ⚠️ `firebase.json` 把 `firestore.rules` 也纳入了部署，裸跑 `firebase deploy`
@@ -182,23 +188,11 @@ js/
 
    > ℹ️ 管理员 UID 在三处必须保持一致：`firestore.rules`、
    > `functions/index.js`、`js/config/constants.js`。
-   > 运行 `node --test tools/tests/*.test.mjs` 可自动校验。
+   > 运行 `node --test tools/tests/*.mjs` 可自动校验。
 
-7. **Steam 自动同步（免费套餐）**: Cloud Scheduler 不可用，改为在本机执行：
-   ```bash
-   node tools/steam_sync/sync.mjs           # 预演，不写库
-   node tools/steam_sync/sync.mjs --apply   # 实际写入
-   ```
-   需要在 `tools/steam_sync/.env` 里配置 `STEAM_API_KEY`（[申请地址](https://steamcommunity.com/dev/apikey)）。
-   如需每天自动运行，请自行用 Windows 任务计划程序创建；仓库不会创建任务，本机核查
-   也未发现按 `NewGame` / `steam_sync/sync.mjs` 注册的任务。详见 `docs/free-tier-plan.md`。
-
-> 💡 **可选：升级回 Blaze（付费）**（非默认路线）：在 `firebase.json` 补回
-> `"functions": { "source": "functions" }`，把 `js/config/constants.js` 的
-> `FEATURES` 开关翻回去，重新配置两个函数密钥，并停用你自行创建的本机同步任务。
-> 前端无需改动——Steam 同步按钮、AI 云端模式会随开关自动恢复显示。
-> 注意：即使 `functions:list` 仍列出旧的 ACTIVE 元数据，计费关闭时 Scheduler API
-> 返回 403，不能据此认为云端定时任务仍在运行。
+7. **Steam 自动同步**:
+   - 在 `main`（Blaze）下，`scheduledSteamSync` 会于每日 **04:00 (Asia/Shanghai)** 自动运行，管理员也可点击页头同步按钮手动触发 `syncSteamData`。如之前在本机配置过任务计划程序，请停用本地任务以避免重复写入。
+   - 若切换到 `free-tier`（Spark）备用分支，则改用本机脚本 `node tools/steam_sync/sync.mjs --apply` 同步（详见 `docs/free-tier-plan.md`）。
 
 -----
 

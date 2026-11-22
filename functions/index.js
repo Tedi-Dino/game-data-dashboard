@@ -105,8 +105,10 @@ exports.getAiRecommendations = onCall({
   timeoutSeconds: 90,
   maxInstances: 2,
   concurrency: 2,
-  enforceAppCheck: true,
-  consumeAppCheckToken: true,
+  // App Check stays off deliberately (reCAPTCHA fails on mainland networks);
+  // callable remains guarded by Firebase Auth + ADMIN_UIDS + claimFunctionQuota.
+  enforceAppCheck: false,
+  consumeAppCheckToken: false,
 }, async (request) => {
   // Admin-only access
   if (!request.auth || !ADMIN_UIDS.includes(request.auth.uid)) {
@@ -545,8 +547,10 @@ exports.syncSteamData = onCall({
   timeoutSeconds: 300,
   maxInstances: 1,
   concurrency: 1,
-  enforceAppCheck: true,
-  consumeAppCheckToken: true,
+  // App Check stays off deliberately (reCAPTCHA fails on mainland networks);
+  // callable remains guarded by Firebase Auth + ADMIN_UIDS + claimFunctionQuota.
+  enforceAppCheck: false,
+  consumeAppCheckToken: false,
 }, async (request) => {
   // Admin-only access
   if (!request.auth || !ADMIN_UIDS.includes(request.auth.uid)) {
