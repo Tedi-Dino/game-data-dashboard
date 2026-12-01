@@ -41,48 +41,17 @@ describe("admin UID consistency", () => {
   });
 });
 
-// A3: the AI prompt exists in two places that cannot import each other
-// (Cloud Function vs browser fallback). They were byte-identical at audit time
-// apart from the wrapping declaration; a silent drift would make the two paths
-// recommend differently. Compare the prompt body line by line.
-describe("AI prompt copy consistency (A3)", () => {
-  const promptBody = (rel, startMarker) => {
-    const lines = read(rel).split("\n");
-    const start = lines.findIndex((l) => l.includes(startMarker));
-    assert.ok(start >= 0, `prompt start marker not found in ${rel}`);
-    const body = [];
-    for (let i = start; i < lines.length; i++) {
-      body.push(lines[i]);
-      if (lines[i].includes("请严格按照以下JSON格式返回")) {
-        // include through the closing backtick + a couple of trailing lines
-        for (let j = i + 1; j < lines.length && j <= i + 4; j++) {
-          body.push(lines[j]);
-          if (lines[j].includes("`")) break;
-        }
-        break;
-      }
-    }
-    return body;
-  };
+// A3: AI recommendations now run directly through Firebase AI Logic in the
+// browser, so there is only a single prompt copy and no Cloud Function relay.
+describe("AI recommendation single-source-of-truth (A3)", () => {
+  it("keeps the prompt in js/services/recommendations.js and retires the Cloud Function relay", () => {
+    const webSrc = read("js/services/recommendations.js");
+    const fnSrc = read("functions/index.js");
 
-  it("browser and Cloud Function prompt bodies stay identical", () => {
-    const fnBody = promptBody("functions/index.js", "你是一个资深的影音娱乐推荐助手");
-    const webBody = promptBody(
-      "js/services/recommendations.js",
-      "你是一个资深的影音娱乐推荐助手"
-    );
-
-    assert.ok(fnBody.length > 10, "prompt body unexpectedly short");
-    assert.equal(fnBody.length, webBody.length, "prompt line count drifted");
-
-    // First line carries the differing wrapper (`const prompt = \`` vs
-    // `return { ..., prompt: \``); compare only the text after the backtick.
-    const strip = (l) => l.slice(l.indexOf("`"));
-    assert.equal(strip(webBody[0]), strip(fnBody[0]), "prompt opening line drifted");
-
-    for (let i = 1; i < fnBody.length; i++) {
-      assert.equal(webBody[i], fnBody[i], `prompt line ${i + 1} drifted`);
-    }
+    assert.ok(webSrc.includes("你是一个资深的影音娱乐推荐助手"), "missing prompt in recommendations.js");
+    assert.ok(webSrc.includes("请严格按照以下JSON格式返回"), "missing JSON contract instruction in recommendations.js");
+    assert.doesNotMatch(fnSrc, /getAiRecommendations/);
+    assert.doesNotMatch(fnSrc, /DEEPSEEK_API_KEY/);
   });
 });
 

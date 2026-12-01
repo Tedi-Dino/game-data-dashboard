@@ -9,7 +9,6 @@ import assert from 'node:assert/strict';
 import {
     parseRecommendations,
     buildRecommendationFields,
-    isCloudFallbackEligible,
 } from '../../js/services/recommendation-parse.js';
 
 test('parseRecommendations: parses a plain JSON array', () => {
@@ -97,16 +96,4 @@ test('buildRecommendationFields: caps fields within maxFieldLength and prioritiz
     assert.ok(capped.passedGames.length <= 30);
     assert.ok(capped.passedGames.includes('NewPassed'));
     assert.equal(capped.passedGames.includes('OldPassed'), false);
-});
-
-test('isCloudFallbackEligible: blocks fallback on auth/validation/quota errors and allows outages', () => {
-    assert.equal(isCloudFallbackEligible('permission-denied'), false);
-    assert.equal(isCloudFallbackEligible('functions/resource-exhausted'), false);
-    assert.equal(isCloudFallbackEligible('functions/invalid-argument'), false);
-    assert.equal(isCloudFallbackEligible('unauthenticated'), false);
-    assert.equal(isCloudFallbackEligible('failed-precondition'), false);
-    assert.equal(isCloudFallbackEligible('unavailable'), true);
-    assert.equal(isCloudFallbackEligible('functions/unavailable'), true);
-    assert.equal(isCloudFallbackEligible('not-found'), true);
-    assert.equal(isCloudFallbackEligible(''), true);
 });

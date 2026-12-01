@@ -32,7 +32,7 @@ describe("FEATURES switches", () => {
     it("exposes the documented flags as booleans", () => {
         const { FEATURES } = constants;
         assert.deepEqual(Object.keys(FEATURES).sort(),
-            ["AI_LOCAL_ONLY", "APP_CHECK", "SCHEDULED_SYNC", "STEAM_SYNC"]);
+            ["APP_CHECK", "SCHEDULED_SYNC", "STEAM_SYNC"]);
         for (const [key, value] of Object.entries(FEATURES)) {
             assert.equal(typeof value, "boolean", `${key} must be boolean`);
         }
@@ -65,10 +65,10 @@ describe("FEATURES switches", () => {
         const { FEATURES } = constants;
         const fnSrc = read("functions/index.js");
         const steamSrc = read("js/services/steam.js");
-        const recSrc = read("js/services/recommendations.js");
+        const fbSrc = read("js/config/firebase.js");
 
         assert.match(steamSrc, /limitedUseAppCheckTokens:\s*FEATURES\.APP_CHECK/);
-        assert.match(recSrc, /limitedUseAppCheckTokens:\s*FEATURES\.APP_CHECK/);
+        assert.match(fbSrc, /useLimitedUseAppCheckTokens:\s*FEATURES\.APP_CHECK/);
 
         if (!FEATURES.APP_CHECK) {
             assert.doesNotMatch(fnSrc, /enforceAppCheck:\s*true/,
@@ -76,12 +76,12 @@ describe("FEATURES switches", () => {
             assert.doesNotMatch(fnSrc, /consumeAppCheckToken:\s*true/,
                 "functions/index.js must not consume App Check tokens when FEATURES.APP_CHECK is false");
         } else {
-            assert.ok((fnSrc.match(/enforceAppCheck:\s*true/g) || []).length >= 2,
-                "functions/index.js must enforce App Check on both callables when FEATURES.APP_CHECK is true");
+            assert.ok((fnSrc.match(/enforceAppCheck:\s*true/g) || []).length >= 1,
+                "functions/index.js must enforce App Check on Steam callable when FEATURES.APP_CHECK is true");
             assert.doesNotMatch(fnSrc, /enforceAppCheck:\s*false/,
                 "functions/index.js must not disable enforceAppCheck when FEATURES.APP_CHECK is true");
-            assert.ok((fnSrc.match(/consumeAppCheckToken:\s*true/g) || []).length >= 2,
-                "functions/index.js must consume App Check tokens on both callables when FEATURES.APP_CHECK is true");
+            assert.ok((fnSrc.match(/consumeAppCheckToken:\s*true/g) || []).length >= 1,
+                "functions/index.js must consume App Check tokens on Steam callable when FEATURES.APP_CHECK is true");
             assert.doesNotMatch(fnSrc, /consumeAppCheckToken:\s*false/,
                 "functions/index.js must not disable consumeAppCheckToken when FEATURES.APP_CHECK is true");
         }
@@ -109,12 +109,12 @@ describe("browser never reaches a non-existent callable", () => {
         assert.match(src, /if \(steamSyncBtn && FEATURES\.STEAM_SYNC\)/);
     });
 
-    it("recommendations.js short-circuits the Cloud Function when AI_LOCAL_ONLY", () => {
+    it("recommendations.js uses Firebase AI Logic (gemini-4-hydrogen) directly without Cloud Function relay", () => {
         const src = read("js/services/recommendations.js");
-        const flagIndex = src.indexOf("if (FEATURES.AI_LOCAL_ONLY)");
-        const callIndex = src.indexOf("await callCloudFunction(");
-        assert.ok(flagIndex > 0, "missing AI_LOCAL_ONLY branch");
-        assert.ok(flagIndex < callIndex, "AI_LOCAL_ONLY branch must precede the cloud call");
+        assert.match(src, /AI_MODEL\s*=\s*'gemini-4-hydrogen'/);
+        assert.match(src, /getGenerativeModel\(/);
+        assert.doesNotMatch(src, /httpsCallable/);
+        assert.doesNotMatch(src, /api\.deepseek\.com/);
     });
 
     it("App Check is opt-in and cannot take Firestore down with it", () => {

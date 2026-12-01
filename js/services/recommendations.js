@@ -1,33 +1,44 @@
-import { httpsCallable } from 'https://www.gstatic.com/firebasejs/11.6.1/firebase-functions.js';
-import { functions } from '../config/firebase.js';
+import { getGenerativeModel, Schema, ThinkingLevel } from 'https://www.gstatic.com/firebasejs/13.4.0/firebase-ai.js';
+import { ai, auth } from '../config/firebase.js';
 import { items } from '../core/state.js';
 import { STATUS_MAP, FEATURES } from '../config/constants.js';
 import {
     parseRecommendations,
     buildRecommendationFields,
-    isCloudFallbackEligible,
 } from './recommendation-parse.js';
 
-// --- Local API Key Management ---
-const LOCAL_KEY_STORAGE = 'deepseek_local_api_key';
-const LOCAL_MODE_STORAGE = 'deepseek_local_mode';
-const THINKING_MODE_STORAGE = 'deepseek_thinking_mode';
+export const AI_MODEL = 'gemini-4-hydrogen';
 
-export const getLocalApiKey = () => localStorage.getItem(LOCAL_KEY_STORAGE) || '';
-export const setLocalApiKey = (key) => localStorage.setItem(LOCAL_KEY_STORAGE, key.trim());
-export const clearLocalApiKey = () => localStorage.removeItem(LOCAL_KEY_STORAGE);
-export const isLocalMode = () => localStorage.getItem(LOCAL_MODE_STORAGE) === 'true';
-export const setLocalMode = (enabled) => localStorage.setItem(LOCAL_MODE_STORAGE, enabled ? 'true' : 'false');
-export const isThinkingMode = () => localStorage.getItem(THINKING_MODE_STORAGE) === 'true';
-export const setThinkingMode = (enabled) => localStorage.setItem(THINKING_MODE_STORAGE, enabled ? 'true' : 'false');
+const THINKING_MODE_STORAGE = 'ai_thinking_mode';
+const LEGACY_THINKING_MODE_STORAGE = 'deepseek_thinking_mode';
+
+export const isThinkingMode = () => {
+    const val = localStorage.getItem(THINKING_MODE_STORAGE);
+    if (val !== null) return val === 'true';
+    return localStorage.getItem(LEGACY_THINKING_MODE_STORAGE) === 'true';
+};
+
+export const setThinkingMode = (enabled) => {
+    localStorage.setItem(THINKING_MODE_STORAGE, enabled ? 'true' : 'false');
+    localStorage.removeItem(LEGACY_THINKING_MODE_STORAGE);
+};
 
 // Active AbortController for cancelling in-flight requests
 let activeAbortController = null;
 
-// A direct DeepSeek call has no server-side timeout on the free plan. Without
-// this, a stalled socket leaves the modal spinning until the user cancels.
 const AI_REQUEST_TIMEOUT_MS = 60 * 1000;
 const AI_THINKING_TIMEOUT_MS = 95 * 1000;
+const MAX_PROMPT_LENGTH = 500;
+
+const RECOMMENDATION_SCHEMA = Schema.array({
+    items: Schema.object({
+        properties: {
+            name: Schema.string(),
+            reason: Schema.string(),
+            type: Schema.enumString({ enum: ['游戏', '剧集'] }),
+        },
+    }),
+});
 
 /**
  * Cancel any in-flight AI request.
@@ -81,183 +92,100 @@ ${customPrompt || "无特定需求，请综合推荐。"}
 ]` };
 };
 
-/**
- * Call DeepSeek API directly (for local dev / bypass Cloud Function).
- */
-const callDeepSeekDirectly = async (customPrompt, promptData, signal, wasTimedOut = () => false) => {
-    const apiKey = getLocalApiKey();
-    if (!apiKey) {
-        return { error: '未配置 DeepSeek API Key。请点击「接下来」窗口右上角的齿轮图标填入 Key 后重试。' };
+const formatAIError = (error, wasTimedOut, timeoutSeconds) => {
+    if (error?.name === 'AbortError' || error?.code === 'fetch-aborted') {
+        return wasTimedOut()
+            ? `AI 请求超时（${timeoutSeconds} 秒），请检查网络后重试。`
+            : '请求已取消。';
     }
 
-    const { prompt } = promptData;
+    const code = String(error?.code || '');
+    const message = String(error?.message || '');
+    const combined = `${code} ${message}`.toLowerCase();
 
-    try {
-        const response = await fetch('https://api.deepseek.com/v1/chat/completions', {
-            method: 'POST',
-            headers: {
-                'Content-Type': 'application/json',
-                'Authorization': `Bearer ${apiKey}`,
-            },
-            body: JSON.stringify({
-                model: 'deepseek-v4-pro',
-                messages: [{ role: 'user', content: prompt }],
-                max_tokens: isThinkingMode() ? 4096 : 2000,
-                temperature: 0.3,
-                ...(isThinkingMode()
-                    ? { thinking: { type: 'enabled', reasoning_effort: 'high' } }
-                    : { thinking: { type: 'disabled' } }),
-            }),
-            signal, // AbortController signal
-        });
-
-        if (!response.ok) {
-            const errData = await response.json().catch(() => ({}));
-            console.error('DeepSeek API Error:', errData);
-            return { error: `DeepSeek API 返回错误 (${response.status})。请检查API密钥是否有效。` };
-        }
-
-        const data = await response.json();
-        const textContent = data?.choices?.[0]?.message?.content || '';
-        if (!textContent) {
-            return { error: 'DeepSeek API 返回了空响应。' };
-        }
-
-        return parseRecommendations(textContent);
-    } catch (error) {
-        if (error.name === 'AbortError') {
-            const timeoutSeconds = (isThinkingMode() ? AI_THINKING_TIMEOUT_MS : AI_REQUEST_TIMEOUT_MS) / 1000;
-            return { error: wasTimedOut()
-                ? `AI 请求超时（${timeoutSeconds} 秒），请检查网络后重试。`
-                : '请求已取消。' };
-        }
-        console.error('Direct DeepSeek call failed:', error);
-        return { error: `请求DeepSeek API失败: ${error.message}` };
+    if (combined.includes('401') || combined.includes('unauthenticated')) {
+        return 'AI 推荐需要先登录管理员账号，请重新登录后重试。';
     }
+    if (
+        (FEATURES.APP_CHECK && (combined.includes('app check') || combined.includes('appcheck') || combined.includes('failed-precondition')))
+        || combined.includes('403')
+        || combined.includes('permission_denied')
+        || combined.includes('permission-denied')
+        || combined.includes('api-not-enabled')
+    ) {
+        return '调用 AI 服务失败：请确认人机验证（App Check / Google reCAPTCHA）已通过，且控制台已开通 Firebase AI Logic（Gemini Developer API）。';
+    }
+    if (combined.includes('429') || combined.includes('resource-exhausted') || combined.includes('quota')) {
+        return 'AI 请求过于频繁或配额已达上限，请稍后再试。';
+    }
+    if (combined.includes('network') || combined.includes('failed to fetch') || combined.includes('unavailable')) {
+        return '无法连接到 Firebase AI 服务，请检查网络或代理后重试。';
+    }
+    return `调用 AI 服务失败${code ? ` [${code}]` : ''}: ${message || '未知错误'}`;
 };
 
 /**
- * Call the Firebase Cloud Function for AI recommendations.
- */
-const callCloudFunction = async (customPrompt, promptData, signal, wasTimedOut = () => false) => {
-    const { passedGames, unpassedGames, passedDramas, unpassedDramas } = promptData;
-    const thinking = isThinkingMode();
-
-    if (signal?.aborted) {
-        const timeoutSeconds = (thinking ? AI_THINKING_TIMEOUT_MS : AI_REQUEST_TIMEOUT_MS) / 1000;
-        return {
-            error: wasTimedOut() ? `AI 请求超时（${timeoutSeconds} 秒），请检查网络后重试。` : '请求已取消。',
-            fallbackEligible: false,
-        };
-    }
-
-    let onAbort;
-    try {
-        const fn = httpsCallable(functions, 'getAiRecommendations', { limitedUseAppCheckTokens: FEATURES.APP_CHECK });
-        const callPromise = fn({ passedGames, unpassedGames, passedDramas, unpassedDramas, customPrompt, thinking });
-        const result = signal
-            ? await Promise.race([
-                callPromise,
-                new Promise((_, reject) => {
-                    onAbort = () => reject(Object.assign(new Error('Aborted'), { name: 'AbortError' }));
-                    signal.addEventListener('abort', onAbort, { once: true });
-                }),
-            ])
-            : await callPromise;
-        const data = result.data;
-
-        // Error returned as normal response
-        if (data && data.error) {
-            return {
-                error: data.error,
-                fallbackEligible: String(data.error).includes('DEEPSEEK_API_KEY 未配置'),
-            };
-        }
-
-        if (!data || !data.output || !data.output.text) {
-            throw new Error('从云函数返回的响应结构无效。');
-        }
-
-        return parseRecommendations(data.output.text);
-    } catch (error) {
-        if (error.name === 'AbortError') {
-            const timeoutSeconds = (thinking ? AI_THINKING_TIMEOUT_MS : AI_REQUEST_TIMEOUT_MS) / 1000;
-            return {
-                error: wasTimedOut() ? `AI 请求超时（${timeoutSeconds} 秒），请检查网络后重试。` : '请求已取消。',
-                fallbackEligible: false,
-            };
-        }
-        console.error('Cloud Function call failed:', error);
-        let msg = '调用AI服务时发生未知错误。';
-        if (FEATURES.APP_CHECK && ['functions/failed-precondition', 'failed-precondition', 'functions/unauthenticated', 'unauthenticated'].includes(error?.code)) {
-            msg = '调用AI服务失败：人机验证（App Check）未通过，请确认网络可访问 Google reCAPTCHA 后刷新重试。';
-        } else if (error.code === 'unavailable') {
-            msg = '无法连接到AI服务，请检查网络连接。';
-        } else if (error.message) {
-            msg = `调用AI服务失败 [${error.code || 'unknown'}]: ${error.message}`;
-        }
-        return { error: msg, fallbackEligible: isCloudFallbackEligible(error.code) };
-    } finally {
-        if (signal && onAbort) signal.removeEventListener('abort', onAbort);
-    }
-};
-
-/**
- * Get AI game recommendations.
- * Tries Cloud Function first; falls back to direct DeepSeek API for local dev.
- * When FEATURES.AI_LOCAL_ONLY is set (Spark plan, no deployable functions) the
- * callable is skipped entirely — it can only fail, and the failure would add a
- * pointless round-trip before the same fallback.
+ * Get AI game recommendations directly via Firebase AI Logic (Gemini Developer API).
+ * Protected server-side by Firebase Authentication (admin-only) + App Check.
  * @param {string} customPrompt
- * @returns {{ recommendations?: Array, error?: string }}
+ * @returns {Promise<{ recommendations?: Array, error?: string }>}
  */
 export const getAIRecommendations = async (customPrompt = '') => {
-    const promptData = buildPrompt(customPrompt);
-    const { unpassedGames, unpassedDramas } = promptData;
+    if (!auth?.currentUser) {
+        return { error: '请先使用管理员账号登录后再使用 AI 推荐功能。' };
+    }
+    if (!ai) {
+        return { error: 'Firebase AI Logic 未初始化，请刷新页面后重试。' };
+    }
 
-    if (!unpassedGames && !unpassedDramas && !customPrompt) {
+    const normalizedPrompt = String(customPrompt ?? '');
+    if (normalizedPrompt.length > MAX_PROMPT_LENGTH) {
+        return { error: `自定义需求不能超过${MAX_PROMPT_LENGTH}个字符。` };
+    }
+
+    const { unpassedGames, unpassedDramas, prompt } = buildPrompt(normalizedPrompt);
+    if (!unpassedGames && !unpassedDramas && !normalizedPrompt.trim()) {
         return { recommendations: [{ name: '太棒了！', reason: '您的待玩/待看清单已经一干二净！', type: '消息' }] };
     }
 
-    // Cancel any previous in-flight request
     cancelAIRequest();
     const controller = new AbortController();
     activeAbortController = controller;
     let timedOut = false;
-    const timeoutMs = isThinkingMode() ? AI_THINKING_TIMEOUT_MS : AI_REQUEST_TIMEOUT_MS;
+    const thinking = isThinkingMode();
+    const timeoutMs = thinking ? AI_THINKING_TIMEOUT_MS : AI_REQUEST_TIMEOUT_MS;
     const timeoutId = setTimeout(() => {
         timedOut = true;
         controller.abort();
     }, timeoutMs);
 
     try {
-        // Free tier: the Cloud Function is not deployed, so go straight to the
-        // browser-side call instead of burning a request on a guaranteed 404.
-        if (FEATURES.AI_LOCAL_ONLY) {
-            return await callDeepSeekDirectly(customPrompt, promptData, controller.signal, () => timedOut);
+        const model = getGenerativeModel(ai, {
+            model: AI_MODEL,
+            generationConfig: {
+                temperature: 0.3,
+                maxOutputTokens: thinking ? 4096 : 2000,
+                responseMimeType: 'application/json',
+                responseSchema: RECOMMENDATION_SCHEMA,
+                thinkingConfig: {
+                    thinkingLevel: thinking ? ThinkingLevel.HIGH : ThinkingLevel.LOW,
+                },
+            },
+        });
+
+        const result = await model.generateContent(prompt, {
+            signal: controller.signal,
+            timeout: timeoutMs,
+        });
+        const textContent = result?.response?.text?.() || '';
+        if (!textContent) {
+            return { error: 'Gemini AI 返回了空响应。' };
         }
 
-        // If user explicitly set local mode, use direct API call
-        if (isLocalMode()) {
-            return await callDeepSeekDirectly(customPrompt, promptData, controller.signal, () => timedOut);
-        }
-
-        // Otherwise try Cloud Function first
-        const cfResult = await callCloudFunction(customPrompt, promptData, controller.signal, () => timedOut);
-        if (!cfResult.error) return cfResult;
-
-        // Cloud Function failed due to outage — try local API key as fallback
-        if (cfResult.fallbackEligible !== false && getLocalApiKey() && !controller.signal.aborted) {
-            console.log('Cloud Function unavailable, falling back to direct DeepSeek call...');
-            return await callDeepSeekDirectly(customPrompt, promptData, controller.signal, () => timedOut);
-        }
-
-        // Neither works — give helpful error
-        return {
-            error: cfResult.fallbackEligible !== false
-                ? `${cfResult.error}\n\n💡 本地调试提示：如果你在本地运行此页面，请在设置中填入DeepSeek API Key以直接调用AI。`
-                : cfResult.error
-        };
+        return parseRecommendations(textContent);
+    } catch (error) {
+        console.error('Firebase AI Logic request failed:', error);
+        return { error: formatAIError(error, () => timedOut, timeoutMs / 1000) };
     } finally {
         clearTimeout(timeoutId);
         if (activeAbortController === controller) {

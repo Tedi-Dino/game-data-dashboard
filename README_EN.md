@@ -53,7 +53,7 @@ If you plan to modify this repository with Codex, read `AGENTS.md` first. The hi
 | Firestore realtime sync | ✅ | ✅ (50k reads / 20k writes per day) |
 | Charts, KPIs, CSV import/export | ✅ | ✅ |
 | Steam sync | ☁️ in-page sync button + every-2-days 04:00 Cloud Scheduler job | 🖥️ local `tools/steam_sync/sync.mjs` |
-| AI recommendations | ☁️ Cloud Function primary (key in Secret Manager, local key fallback), admin only | 🖥️ browser → DeepSeek (local key), admin only |
+| AI recommendations | ✨ Direct Firebase AI Logic (`gemini-4-hydrogen`, admin sign-in only) | ✨ Direct Firebase AI Logic (free tier, no local key) |
 | App Check (Bot Protection) | ✅ enabled (reCAPTCHA Enterprise + Firestore enforced + Cloud Functions replay protection; requires Google reCAPTCHA access) | ❌ disabled |
 
 Nothing unclickable is left on the page: the in-page Steam sync button is shown only to admins when `STEAM_SYNC` is enabled, and the AI panel stays admin-only so visitors see the full-width backlog list.
@@ -79,7 +79,7 @@ js/
 │   ├── csv-parse.js          # CSV parsing (pure, unit-tested)
 │   ├── steam.js              # Steam sync entry (Cloud Function callable + listener)
 │   ├── steam-playtime.js     # Steam playtime delta listeners
-│   ├── recommendations.js    # AI recommendations (Cloud Function primary + local fallback)
+│   ├── recommendations.js    # AI recommendations (Firebase AI Logic / gemini-4-hydrogen)
 │   └── recommendation-parse.js  # Recommendation JSON parser (pure, unit-tested)
 ├── charts/
 │   ├── setup.js              # Chart.js configuration
@@ -133,8 +133,8 @@ Some core charts and metrics have specific calculation logic behind them:
   - **Description**: The total value of all games sitting in your backlog — a直观 representation of your backlog's economic value.
 
 - **AI Recommendations**
-  - **Workflow**: When you click "Play Next," the app gathers your recently completed games (within 3 months, including name, playtime, and rating) and all games in your "Backlog" status.
-  - **Backend**: On `main` (Blaze / paid-tier), the prompt goes through a Firebase Cloud Function holding `DEEPSEEK_API_KEY` in Secret Manager (with a local browser DeepSeek key available as fallback or explicit local mode). On `free-tier` (Spark), the browser calls DeepSeek directly using the admin's local key.
+  - **Workflow**: When you click "Play Next," the app gathers your passed/playing history and backlog items and calls **Firebase AI Logic** (`gemini-4-hydrogen`) directly for structured JSON recommendations.
+  - **Security**: Protected by single-admin Firebase Auth (new user sign-ups disabled) + App Check (reCAPTCHA Enterprise), with no third-party AI key in the browser or Cloud Functions.
 
 -----
 
@@ -167,11 +167,11 @@ Too lazy to enter hundreds of Steam games manually? You can use the **Steam Web 
 
 4. **Configure Code & Secrets**:
    - Open `js/config/firebase.js` and paste the `firebaseConfig` from Step 2 into the designated spot.
-   - Set the two Cloud Function secrets via Firebase CLI:
+   - Set the Steam API key secret via Firebase CLI:
      ```bash
-     firebase functions:secrets:set DEEPSEEK_API_KEY
      firebase functions:secrets:set STEAM_API_KEY
      ```
+   - To enable AI recommendations, provision **Gemini Developer API** + **Authenticated-users mode** under **AI Logic** in the Firebase Console (and disable new user sign-ups in Authentication so only your admin account can sign in).
 
 5. **Become an Admin**:
    1. Deploy or open the app locally, and **sign in once** with your Google account.

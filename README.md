@@ -50,7 +50,7 @@
 | Firestore 实时同步 | ✅ | ✅（50k 读 / 20k 写 每天） |
 | 图表、KPI、CSV 导入导出 | ✅ | ✅ |
 | Steam 数据同步 | ☁️ 页内一键同步 + 每两天 04:00 Cloud Scheduler 自动同步 | 🖥️ 本机手动运行 `tools/steam_sync/sync.mjs` |
-| AI 推荐 | ☁️ 默认走 Cloud Function（Secret Manager 存 Key，支持本地 Key 兜底），仅管理员可见 | 🖥️ 浏览器直连 DeepSeek（本机存 Key），仅管理员可见 |
+| AI 推荐 | ✨ Firebase AI Logic 直连（`gemini-4-hydrogen`，仅管理员可登录调用） | ✨ Firebase AI Logic 直连（免费配额，无需本地 Key） |
 | App Check（人机验证） | ✅ 已开启（reCAPTCHA Enterprise + Firestore 强制 + 云函数重放保护，需访问 Google reCAPTCHA） | ❌ 关闭 |
 
 页面上不会出现不可用入口：管理员登录且 `STEAM_SYNC` 为 `true` 时显示页内同步按钮；AI 推荐面板始终仅对管理员显示，访客只看到占满宽度的待玩清单。
@@ -76,7 +76,7 @@ js/
 │   ├── csv-parse.js          # CSV 解析（纯函数，可单测）
 │   ├── steam.js              # Steam 同步入口（Cloud Function 调用 + 状态监听）
 │   ├── steam-playtime.js     # Steam 时长增量监听
-│   ├── recommendations.js    # AI 推荐（Blaze 走 Cloud Function，支持本地 Key 兜底）
+│   ├── recommendations.js    # AI 推荐（Firebase AI Logic / gemini-4-hydrogen）
 │   └── recommendation-parse.js  # 推荐 JSON 解析（纯函数，可单测）
 ├── charts/
 │   ├── setup.js              # Chart.js 配置
@@ -130,8 +130,8 @@ js/
   - **说明**: 统计您所有"坑"起来的游戏的总价值，是"待玩列表"经济价值的直观体现。
 
 - **AI 推荐**
-  - **工作流程**: 点击"接下来玩"时，应用整理您最近3个月内通关的游戏（名称、时长、评分）和所有状态为"待玩"的游戏列表。
-  - **后端处理**: 在 `main`（Blaze / paid-tier）下默认由 Firebase Cloud Function 调用大语言模型（DeepSeek），API Key 托管在 Secret Manager 中（也支持在设置里配置本地 Key 作为兜底或切换到直连模式）；在 `free-tier` 分支下则由浏览器直接调用 DeepSeek。
+  - **工作流程**: 点击"接下来"时，应用整理您最近通关/在玩的游戏与待玩清单，通过 **Firebase AI Logic**（`gemini-4-hydrogen`）直接生成结构化 JSON 推荐。
+  - **安全边界**: 通过单管理员 Firebase Auth（关闭新用户注册）+ App Check（reCAPTCHA Enterprise）保护，无需在前端或云函数保管第三方 AI API Key。
 
 -----
 
@@ -164,11 +164,11 @@ js/
 
 4. **配置代码与密钥**:
    - 打开 `js/config/firebase.js`，将第2步复制的 `firebaseConfig` 粘贴到对应位置。
-   - 在 Firebase CLI 配置云函数所需的两个 Secret：
+   - 在 Firebase CLI 配置云函数所需的 Steam API Key Secret：
      ```bash
-     firebase functions:secrets:set DEEPSEEK_API_KEY
      firebase functions:secrets:set STEAM_API_KEY
      ```
+   - 如需 AI 推荐功能，在 Firebase 控制台 **AI Logic** 开启 **Gemini Developer API** 与 **Authenticated-users mode**（并建议关闭 Authentication 新用户注册，仅保留管理员账号）。
 
 5. **成为管理员**:
    1. 部署或在本地打开应用，使用您的Google账号**登录一次**。

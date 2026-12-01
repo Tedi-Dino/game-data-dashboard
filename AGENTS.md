@@ -22,7 +22,7 @@ python -m http.server 8080
 ```
 
 Open `http://localhost:<port>` in a browser. The app loads Firebase ES modules
-directly from `https://www.gstatic.com/firebasejs/11.6.1/`; there is no
+directly from `https://www.gstatic.com/firebasejs/13.4.0/`; there is no
 `package.json`, bundler, install step, or test suite for the frontend.
 
 Firebase Cloud Functions live in `functions/index.js`. The root `index.js` is
@@ -64,14 +64,13 @@ default plan** (covered by monthly $10 USD credit). The `free-tier` branch
 frontend fixes can still be shared cleanly without breaking Spark compatibility.
 
 The `main` branch runs on **Blaze (paid-tier)** with Cloud Functions, Cloud
-Scheduler, and Secret Manager enabled. Every browser-side callable remains
-behind a switch in `js/config/constants.js`:
+Scheduler, and Secret Manager enabled. Browser-side paid-tier switches live in
+`js/config/constants.js`:
 
 ```js
 export const FEATURES = {
     STEAM_SYNC: true,        // manual Steam sync via Cloud Function
     SCHEDULED_SYNC: true,    // every-2-days 04:00 Cloud Scheduler run
-    AI_LOCAL_ONLY: false,    // Cloud Function first, browser DeepSeek fallback
     APP_CHECK: true,         // reCAPTCHA Enterprise App Check init
 };
 ```
@@ -81,9 +80,10 @@ export const FEATURES = {
 - `tools/tests/free-tier.test.mjs` asserts that `FEATURES` stays coherent with
   `firebase.json` and `functions/index.js`.
 - **App Check is enabled on `main` (Blaze).** `FEATURES.APP_CHECK` is `true`,
-  Firestore's App Check enforcement is `ENFORCED`, and `functions/index.js`
-  sets `enforceAppCheck: true` and `consumeAppCheckToken: true` on both
-  `onCall` functions (`httpsCallable` passes `limitedUseAppCheckTokens: FEATURES.APP_CHECK`).
+  Firestore's App Check enforcement is `ENFORCED`, and
+  `functions/index.js` sets `enforceAppCheck: true` and `consumeAppCheckToken: true`
+  on `syncSteamData` (`httpsCallable` passes `limitedUseAppCheckTokens: FEATURES.APP_CHECK`;
+  `getAI` passes `useLimitedUseAppCheckTokens: FEATURES.APP_CHECK`).
   The reCAPTCHA Enterprise key (`6LfMY1YtAAAAABgEaJfHAA5dnQAX-5lThSZT-Bf3`)
   allows `game-data-dashboard.web.app`, `game-data-dashboard.firebaseapp.com`,
   and `game.netizen-dino.fun`. Note: visitors whose network cannot reach
@@ -92,10 +92,10 @@ export const FEATURES = {
   roll back to `UNENFORCED` / `APP_CHECK: false` on Spark or mainland-only setups.
 - **Role-gated UI:** `#steam-sync-btn` is shown only to admins when
   `STEAM_SYNC` is on, and the AI column of the `接下来` modal is shown only to
-  admins (both the Cloud Function and local fallback are admin-only), so visitors
-  never see an entry point they cannot call.
+  admins (Firebase Auth disables new sign-ups so only the admin UID can obtain
+  a session), so visitors never see an entry point they cannot call.
 - Switching to Spark (`free-tier` branch): omit `"functions"` in
-  `firebase.json`, set `{STEAM_SYNC: false, SCHEDULED_SYNC: false, AI_LOCAL_ONLY: true, APP_CHECK: false}`,
+  `firebase.json`, set `{STEAM_SYNC: false, SCHEDULED_SYNC: false, APP_CHECK: false}`,
   and run `node tools/steam_sync/sync.mjs --apply` locally when needed.
 
 **Keep `tools/steam_sync/` working alongside `functions/`.** `functions/` is
@@ -247,24 +247,26 @@ different playtimes.
 
 ## AI Recommendations
 
-The `接下来` modal calls `getAiRecommendations`. On `main` (Blaze,
-`FEATURES.AI_LOCAL_ONLY = false`), the Cloud Function (`getAiRecommendations`)
-is the primary path using Secret Manager's `DEEPSEEK_API_KEY`, with the browser
-DeepSeek call available as a local fallback (or when local mode is checked in
-settings). On `free-tier` (Spark, `FEATURES.AI_LOCAL_ONLY = true`), it calls
-DeepSeek directly from the browser with the admin's own API key, shown behind
-the gear icon.
+The `接下来` modal calls **Firebase AI Logic** (`firebase-ai.js`, model
+`gemini-4-hydrogen` via `GoogleAIBackend`) directly from the browser — no Cloud
+Function relay or browser-stored DeepSeek API key is needed on either `main`
+(Blaze) or `free-tier` (Spark).
 
-The whole AI column is hidden for non-admins — both the Cloud Function and the
-local key flow are admin-only, so visitors only see the full-width backlog list.
+Access is gated server-side by two layers:
 
-> **Security note**: The DeepSeek API key stored in `localStorage` is visible to
-> anyone using that browser profile. The AI section is admin-only in the UI, so
-> visitors never see the key entry.
+1. **Single-admin Firebase Auth:** anonymous and email/password sign-in are
+   disabled and `disabledUserSignup` is `true`, so only the pre-existing admin
+   Google account (`ZPyHfPGUI4elNvRN2Q30ZqfzT6X2`) can sign in and obtain an ID
+   token (with Firebase AI Logic Authenticated-Users Mode enforced).
+2. **App Check:** `getAI(..., { useLimitedUseAppCheckTokens: FEATURES.APP_CHECK })`
+   attaches limited-use reCAPTCHA Enterprise tokens when `FEATURES.APP_CHECK` is
+   enabled.
 
-Both prompt copies must stay byte-identical. `tools/tests/config-consistency.test.mjs`
-asserts this, and the parser lives in `js/services/recommendation-parse.js` so it
-can be unit tested without loading Firebase.
+The whole AI column is hidden for non-admins in the UI so visitors see the
+full-width backlog list. `js/services/recommendations.js` owns the single prompt
+copy (`tools/tests/config-consistency.test.mjs` guards against re-introducing a
+Cloud Function duplicate), and `js/services/recommendation-parse.js` holds the
+pure parser so it can be unit tested without loading Firebase.
 
 ## Known Trade-offs
 

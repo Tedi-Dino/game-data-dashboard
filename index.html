@@ -607,25 +607,12 @@ window.cdnLoadError = function(name) {
                 <div id="ai-section" class="flex flex-col min-h-0 min-w-0">
                     <div class="flex items-center gap-2 mb-2 flex-shrink-0">
                         <h3 class="text-lg font-semibold text-amber-700">🤖 AI 推荐</h3>
-                        <button type="button" id="ai-settings-toggle" class="icon-btn icon-btn-sm ml-auto" title="API 设置" aria-label="API 设置" aria-expanded="false" aria-controls="ai-settings-panel">
+                        <button type="button" id="ai-settings-toggle" class="icon-btn icon-btn-sm ml-auto" title="AI 设置" aria-label="AI 设置" aria-expanded="false" aria-controls="ai-settings-panel">
                             <i class="fas fa-cog" aria-hidden="true"></i>
                         </button>
                     </div>
-                    <!-- API Settings Panel -->
-                    <div id="ai-settings-panel" class="hidden mb-3 p-3 bg-stone-50 rounded-lg border border-stone-200 flex-shrink-0 space-y-3 text-sm">
-                        <div>
-                            <label for="ai-api-key-input" class="form-label">DeepSeek API Key</label>
-                            <div class="flex flex-wrap gap-2 mt-1">
-                                <input type="password" id="ai-api-key-input" class="form-input flex-grow min-w-[10rem]" placeholder="粘贴你的 DeepSeek API Key" autocomplete="off" spellcheck="false">
-                                <button type="button" id="ai-api-key-toggle" class="btn btn-secondary btn-sm" aria-pressed="false" aria-label="显示 API Key"><i class="fas fa-eye" aria-hidden="true"></i></button>
-                                <button type="button" id="ai-api-key-save-btn" class="btn btn-primary btn-sm">保存</button>
-                                <button type="button" id="ai-api-key-clear-btn" class="btn btn-secondary btn-sm">清除</button>
-                            </div>
-                        </div>
-                        <div id="ai-local-mode-row" class="flex items-center gap-2">
-                            <input type="checkbox" id="ai-local-mode-checkbox" class="form-checkbox">
-                            <label for="ai-local-mode-checkbox" class="text-stone-700">本地直连模式（绕过 Cloud Function）</label>
-                        </div>
+                    <!-- AI Settings Panel -->
+                    <div id="ai-settings-panel" class="hidden mb-3 p-3 bg-stone-50 rounded-lg border border-stone-200 flex-shrink-0 space-y-2 text-sm">
                         <div class="flex items-center gap-2">
                             <input type="checkbox" id="ai-thinking-mode-checkbox" class="form-checkbox">
                             <label for="ai-thinking-mode-checkbox" class="text-stone-700">深度思考模式（更慢但更精准）</label>

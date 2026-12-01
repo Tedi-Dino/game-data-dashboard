@@ -77,24 +77,6 @@ export const buildRecommendationFields = (items = [], statusMap = {}, maxFieldLe
     return { passedGames, unpassedGames, passedDramas, unpassedDramas };
 };
 
-const NON_FALLBACK_CODES = new Set([
-    'permission-denied',
-    'invalid-argument',
-    'resource-exhausted',
-    'unauthenticated',
-    'failed-precondition',
-]);
-
-/**
- * Only fall back to direct browser DeepSeek calls for transport/service outages,
- * not for server-enforced auth, validation, or rate-limit rejections.
- */
-export const isCloudFallbackEligible = (errorCode) => {
-    const normalized = String(errorCode || '').replace(/^functions\//, '');
-    if (!normalized) return true;
-    return !NON_FALLBACK_CODES.has(normalized);
-};
-
 /**
  * Parse AI response text into recommendations array.
  *

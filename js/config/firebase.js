@@ -1,8 +1,9 @@
-import { initializeApp } from 'https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js';
-import { getAuth } from 'https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js';
-import { getFirestore } from 'https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js';
-import { getFunctions } from 'https://www.gstatic.com/firebasejs/11.6.1/firebase-functions.js';
-import { initializeAppCheck, ReCaptchaEnterpriseProvider, getToken } from 'https://www.gstatic.com/firebasejs/11.6.1/firebase-app-check.js';
+import { initializeApp } from 'https://www.gstatic.com/firebasejs/13.4.0/firebase-app.js';
+import { getAuth } from 'https://www.gstatic.com/firebasejs/13.4.0/firebase-auth.js';
+import { getFirestore } from 'https://www.gstatic.com/firebasejs/13.4.0/firebase-firestore.js';
+import { getFunctions } from 'https://www.gstatic.com/firebasejs/13.4.0/firebase-functions.js';
+import { initializeAppCheck, ReCaptchaEnterpriseProvider, getToken } from 'https://www.gstatic.com/firebasejs/13.4.0/firebase-app-check.js';
+import { getAI, GoogleAIBackend } from 'https://www.gstatic.com/firebasejs/13.4.0/firebase-ai.js';
 import { FEATURES } from './constants.js';
 
 const firebaseConfig = {
@@ -15,7 +16,7 @@ const firebaseConfig = {
     measurementId: 'G-P9L1V42JK6'
 };
 
-let auth, db, functions, appCheck = null;
+let auth, db, functions, appCheck = null, ai = null;
 
 const showInitFailure = () => {
     // Insert error overlay instead of destroying the entire body
@@ -59,6 +60,14 @@ if (app) {
         auth = getAuth(app);
         db = getFirestore(app);
         functions = getFunctions(app);
+        try {
+            ai = getAI(app, {
+                backend: new GoogleAIBackend(),
+                useLimitedUseAppCheckTokens: FEATURES.APP_CHECK,
+            });
+        } catch (e) {
+            console.warn('Firebase AI Logic unavailable:', e);
+        }
     } catch (e) {
         console.error('Error initializing Firebase services:', e);
         showInitFailure();
@@ -92,4 +101,4 @@ export const verifyAppCheckToken = async (timeoutMs = 15000) => {
     }
 };
 
-export { auth, db, functions, appCheck };
+export { auth, db, functions, appCheck, ai };

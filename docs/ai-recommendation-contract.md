@@ -4,17 +4,22 @@
 
 ## Overview
 
-The AI recommendation feature uses DeepSeek's chat API (model: `deepseek-v4-pro`) 
-to recommend games and dramas based on user data. The prompt and response parsing 
-must remain synchronized between the frontend (`js/services/recommendations.js`) 
-and the Cloud Function (`functions/index.js`).
+The AI recommendation feature uses **Firebase AI Logic** (Gemini Developer API
+via `firebase-ai.js`, model `gemini-4-hydrogen`) directly from the browser. No
+Cloud Function relay or client-stored API key is required.
 
-> On the current Spark (free) plan only the browser path runs: the frontend calls
-> DeepSeek directly with the admin's API key. The Cloud Function copy is frozen
-> reference code for the optional Blaze path. Billing is disabled, so it cannot
-> execute even if legacy ACTIVE metadata is still listed in `functions:list`. It
-> must still be kept byte-identical — `tools/tests/config-consistency.test.mjs`
-> asserts the two prompts match.
+`js/services/recommendations.js` owns the sole copy of the prompt and uses
+`responseMimeType: "application/json"` with `Schema` structured output.
+`js/services/recommendation-parse.js` remains pure (no Firebase imports) so
+response parsing and prompt field truncation can be unit tested via `node --test`.
+
+## Security Boundary
+
+- **Firebase Authentication:** Anonymous and email/password providers are
+  disabled, `disabledUserSignup` is `true`, and only the admin Google account
+  can sign in (`Authenticated-Users Mode` enforced in Firebase AI Logic).
+- **Firebase App Check:** `getAI()` passes
+  `useLimitedUseAppCheckTokens: FEATURES.APP_CHECK` (reCAPTCHA Enterprise).
 
 ## Prompt Template
 
@@ -28,15 +33,12 @@ The following fields are interpolated into the prompt template:
 | `unpassedGames` | items.filter(status!==passed, non-hardware, non-drama) | Each line: 《名称》 (状态: statusLabel) |
 | `passedDramas` | items.filter(status===passed, drama) | Each line: 《名称》 (用户评分: X/10, 类型: sort) |
 | `unpassedDramas` | items.filter(status!==passed, drama) | Each line: 《名称》 (状态: statusLabel) |
-| `customPrompt` | User input from modal | Free-text extra requirements |
-| `thinking` | Toggle from UI | Boolean: enable reasoning mode |
+| `customPrompt` | User input from modal | Free-text extra requirements (<= 500 chars) |
+| `thinking` | Toggle from UI | Boolean: `ThinkingLevel.HIGH` vs `ThinkingLevel.LOW` |
 
 ### Full Prompt Structure
 
-(Stored in both `buildPrompt()` in `recommendations.js` and inline in 
-`functions/index.js` `getAiRecommendations`.)
-
-The prompt is a system-style user message containing:
+Stored in `buildPrompt()` in `js/services/recommendations.js`:
 
 1. Context header: role description
 2. Passed games: with user ratings
@@ -51,10 +53,11 @@ The prompt is a system-style user message containing:
 
 | Parameter | Value |
 |-----------|-------|
-| Model | `deepseek-v4-pro` |
-| Max tokens | 2000 |
+| Model | `gemini-4-hydrogen` |
+| Max output tokens | 2000 (standard) / 4096 (thinking mode) |
 | Temperature | 0.3 |
-| Thinking mode | Optional: high reasoning_effort |
+| Response format | `application/json` + `RECOMMENDATION_SCHEMA` |
+| Thinking config | `ThinkingLevel.LOW` (default) / `ThinkingLevel.HIGH` (thinking mode) |
 
 ## Output Contract
 
@@ -78,16 +81,7 @@ The prompt is a system-style user message containing:
 | `reason` | string | Recommendation reason <= 50 chars |
 | `type` | string | `游戏` or `剧集` |
 
-### Cloud Function Response Structure
-
-```javascript
-{
-  output: { text: "<raw AI response text>" },
-  error: "<error message or empty>"
-}
-```
-
-### Frontend Fallback Response Structure
+### Frontend Response Structure
 
 ```javascript
 {
@@ -100,19 +94,11 @@ The prompt is a system-style user message containing:
 
 | Scenario | Handling |
 |----------|----------|
+| Not signed in | Returns admin-login-required message before calling AI Logic |
 | Markdown code fences | Stripped by `parseRecommendations()` |
 | Extra text before/after JSON | Bracket-depth parsing extracts array |
 | Missing `type` field | Defaulted to `游戏` |
 | Invalid JSON | Returns error message |
-| Cloud Function unavailable | Falls back to direct DeepSeek call |
-| Aborted request | Returns cancellation message |
+| Aborted / timed-out request | Returns cancellation or timeout message (60s / 95s) |
+| App Check / 403 / 401 / 429 | Returns actionable localized error message |
 | Empty unpassed lists | Returns congratulations message |
-
-## Sync Procedure
-
-When modifying the prompt:
-
-1. Update the prompt in `functions/index.js` (`getAiRecommendations`)
-2. Update the prompt in `js/services/recommendations.js` (`buildPrompt()`)
-3. Update this contract document to reflect changes
-4. Test both paths: Cloud Function and local fallback

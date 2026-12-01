@@ -1,4 +1,4 @@
-import { collection, doc, getDocs, onSnapshot, query } from 'https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js';
+import { collection, doc, getDocs, onSnapshot, query } from 'https://www.gstatic.com/firebasejs/13.4.0/firebase-firestore.js';
 import { db } from '../config/firebase.js';
 import { setSteamPlaytimeMonths, setSteamPlaytimeStates, setSteamPlaytimeTracking } from '../core/state.js';
 

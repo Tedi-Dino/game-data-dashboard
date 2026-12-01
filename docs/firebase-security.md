@@ -13,9 +13,12 @@ the browser UI is UX, not enforcement.
 
 ## Security Layers
 
-### 1. Firebase Authentication (Client)
+### 1. Firebase Authentication (Single-Admin Locked)
 
-- Google Sign-In via Firebase Auth
+- Google Sign-In via Firebase Auth (`signIn.anonymous` and `signIn.email` disabled)
+- `client.permissions.disabledUserSignup: true` prevents any new account
+  creation — only the pre-existing admin UID (`ZPyHfPGUI4elNvRN2Q30ZqfzT6X2`)
+  can obtain an ID token
 - Admin UIDs hardcoded in `js/config/constants.js` (`ADMIN_UIDS`)
 - Non-admin users are restricted client-side: FAB hidden, form actions actually
   disabled (`btn.disabled = true` + `.readonly-mode-disabled`, set by
@@ -47,9 +50,10 @@ On `main` (Blaze):
   (`FEATURES.APP_CHECK = true`, site key `6LfMY1YtAAAAABgEaJfHAA5dnQAX-5lThSZT-Bf3`),
   with allowed domains covering `game-data-dashboard.web.app`,
   `game-data-dashboard.firebaseapp.com`, and `game.netizen-dino.fun`.
-- Both `onCall` Cloud Functions (`getAiRecommendations`, `syncSteamData`) set
-  `enforceAppCheck: true` and `consumeAppCheckToken: true` (client calls pass
-  `limitedUseAppCheckTokens: FEATURES.APP_CHECK`).
+- `syncSteamData` (`onCall`) sets `enforceAppCheck: true` and
+  `consumeAppCheckToken: true` (`httpsCallable` passes
+  `limitedUseAppCheckTokens: FEATURES.APP_CHECK`), and Firebase AI Logic uses
+  `useLimitedUseAppCheckTokens: FEATURES.APP_CHECK`.
 - On `localhost` / `127.0.0.1`, setting `localStorage.firebase_appcheck_debug_token`
   wires `self.FIREBASE_APPCHECK_DEBUG_TOKEN` for local testing.
 - A non-blocking health check (`verifyAppCheckToken`) surfaces a banner in
@@ -63,22 +67,21 @@ and if needed Firestore enforcement can be switched back to `UNENFORCED` per
 ### 4. Cloud Functions (`main` / Blaze active path)
 
 On `main` (`firebase.json` includes `"functions": { "source": "functions" }`),
-three functions back the paid-tier features:
+two functions back Steam sync (AI recommendations now call Firebase AI Logic
+directly from the browser):
 
-- **`getAiRecommendations`** (`onCall`, `maxInstances: 2`, `concurrency: 2`)
 - **`syncSteamData`** (`onCall`, `maxInstances: 1`, `concurrency: 1`)
 - **`scheduledSteamSync`** (`onSchedule`, every 2 days `04:00 Asia/Shanghai`)
 
 Server-side controls enforced by `functions/index.js`:
 
-- **Auth & admin gate**: every `onCall` function checks `request.auth` and
-  `ADMIN_UIDS.includes(request.auth.uid)` before accessing secrets or external APIs.
+- **Auth & admin gate**: `syncSteamData` checks `request.auth` and
+  `ADMIN_UIDS.includes(request.auth.uid)` before accessing secrets or Steam APIs.
 - **Rate limits**: `claimFunctionQuota` enforces per-admin cooldown and daily caps
-  in `functionRateLimits` (`aiRecommendations`: 60s cooldown / 30/day;
-  `steamSync`: 10m cooldown / 12/day), with expired records purged during scheduled sync.
-- **Secrets**: `DEEPSEEK_API_KEY` and `STEAM_API_KEY` live in Firebase Secret Manager.
-- **Input validation & timeouts**: `getAiRecommendations` validates field types/lengths;
-  outbound DeepSeek (45s) and Steam (20s) HTTP requests enforce explicit timeouts.
+  in `functionRateLimits` (`steamSync`: 10m cooldown / 12/day), with expired
+  records purged during scheduled sync.
+- **Secrets**: `STEAM_API_KEY` lives in Firebase Secret Manager.
+- **Timeouts**: outbound Steam HTTP requests enforce an explicit 20s timeout.
 - **Admin SDK writes**: Cloud Functions write `steamPlaytime*` and `metadata/*`
   server-side; client writes to `steamPlaytime*` remain denied in `firestore.rules`.
 
@@ -104,11 +107,10 @@ disabled and `tools/steam_sync/sync.mjs` handles Steam sync locally.)*
   it keeps the newest Firestore snapshot that arrived during the import and
   applies it afterwards. Dropping that snapshot left the table and charts stuck
   on pre-import (or mid-delete) data.
-- **AI local fallback** calls DeepSeek directly from the admin's browser when
-  local mode is enabled (or if the Cloud Function fails and a local key is
-  configured, or on the `free-tier` branch). The request aborts after 60 seconds;
-  the key stays in `localStorage` and is visible to anyone using that browser
-  profile (known trade-off, admin-only UI).
+- **Firebase AI Logic** calls `gemini-4-hydrogen` directly from the admin's
+  browser, guarded server-side by single-admin Firebase Authentication
+  (`Authenticated-Users Mode` enforced) and App Check (`useLimitedUseAppCheckTokens`),
+  with an explicit 60s/95s abort timeout. No API key is stored in `localStorage`.
 
 ## Repository Hygiene (2026-10-25 maintenance)
 

@@ -84,22 +84,18 @@ describe('hosting bundle stays limited to runtime files', () => {
 });
 
 describe('outbound API calls are bounded', () => {
-    it('Cloud Functions set explicit DeepSeek and Steam timeouts', () => {
+    it('Cloud Functions set explicit Steam timeouts and rate limits', () => {
         const src = read('functions/index.js');
-        assert.match(src, /const DEEPSEEK_TIMEOUT_MS = 45 \* 1000/);
-        assert.match(src, /const DEEPSEEK_THINKING_TIMEOUT_MS = 80 \* 1000/);
         assert.match(src, /const STEAM_TIMEOUT_MS = 20 \* 1000/);
-        assert.match(src, /timeout: (?:DEEPSEEK_TIMEOUT_MS|deepseekTimeoutMs)/);
         assert.match(src, /fetch\(url, \{timeout: STEAM_TIMEOUT_MS\}\)/);
-        assert.match(src, /maxInstances: 2/);
         assert.match(src, /maxInstances: 1/);
-        assert.match(src, /claimFunctionQuota\("aiRecommendations"/);
         assert.match(src, /claimFunctionQuota\("steamSync"/);
     });
 
-    it('browser DeepSeek fallback aborts after 60 seconds', () => {
+    it('browser Firebase AI Logic requests enforce explicit timeouts and abort cleanup', () => {
         const src = read('js/services/recommendations.js');
         assert.match(src, /const AI_REQUEST_TIMEOUT_MS = 60 \* 1000/);
+        assert.match(src, /const AI_THINKING_TIMEOUT_MS = 95 \* 1000/);
         assert.match(src, /setTimeout\(\(\) => \{/);
         assert.match(src, /controller\.abort\(\)/);
         assert.match(src, /clearTimeout\(timeoutId\)/);
