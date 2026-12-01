@@ -70,9 +70,9 @@ behind a switch in `js/config/constants.js`:
 ```js
 export const FEATURES = {
     STEAM_SYNC: true,        // manual Steam sync via Cloud Function
-    SCHEDULED_SYNC: true,    // daily 04:00 Cloud Scheduler run
+    SCHEDULED_SYNC: true,    // every-2-days 04:00 Cloud Scheduler run
     AI_LOCAL_ONLY: false,    // Cloud Function first, browser DeepSeek fallback
-    APP_CHECK: false,        // reCAPTCHA Enterprise App Check init
+    APP_CHECK: true,         // reCAPTCHA Enterprise App Check init
 };
 ```
 
@@ -80,15 +80,16 @@ export const FEATURES = {
   nothing to run would fail silently.
 - `tools/tests/free-tier.test.mjs` asserts that `FEATURES` stays coherent with
   `firebase.json` and `functions/index.js`.
-- **App Check is off deliberately.** `FEATURES.APP_CHECK` is `false`,
-  Firestore's App Check enforcement is `UNENFORCED`, and `functions/index.js`
-  sets `enforceAppCheck: false` and `consumeAppCheckToken: false` on both
+- **App Check is enabled on `main` (Blaze).** `FEATURES.APP_CHECK` is `true`,
+  Firestore's App Check enforcement is `ENFORCED`, and `functions/index.js`
+  sets `enforceAppCheck: true` and `consumeAppCheckToken: true` on both
   `onCall` functions (`httpsCallable` passes `limitedUseAppCheckTokens: FEATURES.APP_CHECK`).
-  Reason: reCAPTCHA Enterprise pulls `www.google.com`, which never completes on
-  a mainland network, causing Firestore reads and Cloud Function calls to hang
-  or fail. Both Cloud Functions remain protected by Firebase Auth + `ADMIN_UIDS`
-  checks + `claimFunctionQuota` cooldown/daily limits. See `docs/free-tier-plan.md`
-  §2.1 before re-enabling App Check.
+  The reCAPTCHA Enterprise key (`6LfMY1YtAAAAABgEaJfHAA5dnQAX-5lThSZT-Bf3`)
+  allows `game-data-dashboard.web.app`, `game-data-dashboard.firebaseapp.com`,
+  and `game.netizen-dino.fun`. Note: visitors whose network cannot reach
+  `www.google.com/recaptcha` will see a non-blocking warning banner and
+  blocked cloud reads/callables; see `docs/free-tier-plan.md` §2.1 for how to
+  roll back to `UNENFORCED` / `APP_CHECK: false` on Spark or mainland-only setups.
 - **Role-gated UI:** `#steam-sync-btn` is shown only to admins when
   `STEAM_SYNC` is on, and the AI column of the `接下来` modal is shown only to
   admins (both the Cloud Function and local fallback are admin-only), so visitors
@@ -232,7 +233,7 @@ Two paths, same maths:
 - **Blaze (default on `main`):** `syncSteamData` is an admin-only callable that
   fetches the Steam library, fuzzy-matches local items, binds `steam_app_id`,
   raises `playTime` when `steam_override !== false`, and checks achievements to
-  update `fullyCompleted`. `scheduledSteamSync` runs daily at 4:00 AM CST via
+  update `fullyCompleted`. `scheduledSteamSync` runs every 2 days at 4:00 AM CST via
   Cloud Scheduler. Disable any local scheduled sync task when Blaze is active to
   avoid duplicate runs.
 - **Spark (`free-tier` fallback):** the Functions backend is not usable (billing

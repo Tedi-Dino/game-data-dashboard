@@ -64,8 +64,13 @@ SDK 仍会等一个永远拿不到的令牌。
 `firestore.rules` 的 `isAdmin()` 把关；Spark 下没有可被刷爆的计费资源。
 
 > 回 Blaze 时若想恢复 App Check，必须先确认 reCAPTCHA Enterprise 能签发令牌
-> （打开控制台 → App Check → 应用 → 查看"最近的有效请求"），再把 enforcement
-> 调回 `ENFORCED`、`FEATURES.APP_CHECK` 置 `true`。顺序反了会再次白屏。
+> （打开控制台 → App Check → 应用 → 查看"最近的有效请求"，并确认自定义域名
+> `game.netizen-dino.fun` 在 reCAPTCHA Enterprise key 允许域名内），再先部署
+> `FEATURES.APP_CHECK = true` + Cloud Functions `enforceAppCheck: true` /
+> `consumeAppCheckToken: true`，最后才把 Firestore enforcement 调回 `ENFORCED`。
+> 顺序反了会再次白屏。（`main` 已于 2026-12-01 按此顺序恢复 App Check；若需针对
+> 无 Google 访问的网络回退，把 Firestore 调回 `UNENFORCED` 并将
+> `FEATURES.APP_CHECK` 置 `false` 即可。）
 
 ## 3. 设计原则
 
@@ -156,16 +161,16 @@ firebase deploy --only hosting,firestore:rules
 回到 Blaze：
 
 1. `firebase.json` 补回 `"functions": { "source": "functions" }`
-2. `js/config/constants.js` 里把 `FEATURES` 翻回 `{STEAM_SYNC: true, SCHEDULED_SYNC: true, AI_LOCAL_ONLY: false}`
+2. `js/config/constants.js` 里把 `FEATURES` 翻回 `{STEAM_SYNC: true, SCHEDULED_SYNC: true, AI_LOCAL_ONLY: false, APP_CHECK: true}`
 3. `firebase deploy`（含 functions）
 4. `firebase functions:secrets:set DEEPSEEK_API_KEY` / `STEAM_API_KEY` 重新配置
 5. 如果你曾经自行创建本机 Steam 同步计划任务，停用它，避免两条路径同时写入；
    仓库从未自动创建该任务
-6. 如继续保持 App Check 关闭（推荐在国内网络环境下保持关闭），保持 `FEATURES.APP_CHECK = false`、
-   `functions/index.js` 中 `enforceAppCheck: false` / `consumeAppCheckToken: false`（前端
-   `httpsCallable` 传 `limitedUseAppCheckTokens: FEATURES.APP_CHECK`）以及 Firestore
-   `UNENFORCED`。若未来要开启 App Check，必须先确认 reCAPTCHA Enterprise 能签发令牌，
-   再同时开启 `FEATURES.APP_CHECK`、`functions/index.js` 的 `enforceAppCheck` 与 Firestore `ENFORCED`。
+6. App Check：`main` 主线已开启 App Check（`FEATURES.APP_CHECK = true`、`functions/index.js`
+   开启 `enforceAppCheck: true` 与 `consumeAppCheckToken: true`、Firestore 设为
+   `ENFORCED`）。若要在无法访问 `www.google.com` 的国内直连环境下关闭它，需先将
+   Firestore 设为 `UNENFORCED`，再把 `FEATURES.APP_CHECK` 改为 `false`、云函数改回
+   `enforceAppCheck: false` / `consumeAppCheckToken: false`。
 
 ## 9. 验收清单
 

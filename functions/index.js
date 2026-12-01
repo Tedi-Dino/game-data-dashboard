@@ -15,7 +15,7 @@ const {
 } = require("./steam-playtime.js");
 // Matching lives in a dependency-free module so the Spark-plan local runner
 // (tools/steam_sync/sync.mjs) produces byte-identical matches.
-const {canReceiveSteamPlaytime, fuzzyMatch} = require("./steam-sync-core.js");
+const {canReceiveSteamPlaytime, shouldFetchAchievements, fuzzyMatch} = require("./steam-sync-core.js");
 
 admin.initializeApp();
 
@@ -37,6 +37,7 @@ const FUNCTION_LIMITS = {
 // is not enough: a hung Steam/DeepSeek socket would otherwise occupy the single
 // instance (maxInstances: 1) until the platform kills it.
 const DEEPSEEK_TIMEOUT_MS = 45 * 1000;
+const DEEPSEEK_THINKING_TIMEOUT_MS = 80 * 1000;
 const STEAM_TIMEOUT_MS = 20 * 1000;
 
 // `expiresAt` alone changes nothing: Firestore TTL policies are configured in the
@@ -105,10 +106,9 @@ exports.getAiRecommendations = onCall({
   timeoutSeconds: 90,
   maxInstances: 2,
   concurrency: 2,
-  // App Check stays off deliberately (reCAPTCHA fails on mainland networks);
-  // callable remains guarded by Firebase Auth + ADMIN_UIDS + claimFunctionQuota.
-  enforceAppCheck: false,
-  consumeAppCheckToken: false,
+  // Enforce App Check with replay protection on Blaze (`main`).
+  enforceAppCheck: true,
+  consumeAppCheckToken: true,
 }, async (request) => {
   // Admin-only access
   if (!request.auth || !ADMIN_UIDS.includes(request.auth.uid)) {
@@ -183,6 +183,7 @@ ${customPrompt || "无特定需求，请综合推荐。"}
 
   try {
     logger.info("Calling DeepSeek API, model: deepseek-v4-pro");
+    const deepseekTimeoutMs = thinking ? DEEPSEEK_THINKING_TIMEOUT_MS : DEEPSEEK_TIMEOUT_MS;
     const response = await fetch(
         "https://api.deepseek.com/v1/chat/completions",
         {
@@ -196,11 +197,11 @@ ${customPrompt || "无特定需求，请综合推荐。"}
             messages: [
               { role: "user", content: prompt }
             ],
-            max_tokens: 2000,
+            max_tokens: thinking ? 4096 : 2000,
             temperature: 0.3,
             ...(thinking ? { thinking: { type: "enabled", reasoning_effort: "high" } } : { thinking: { type: "disabled" } }),
           }),
-          timeout: DEEPSEEK_TIMEOUT_MS,
+          timeout: deepseekTimeoutMs,
         },
     );
 
@@ -456,9 +457,14 @@ async function syncSteamItemsAndAchievements(apiKey, steamGames) {
 
   // 4. Fetch achievement data concurrently (with rate limit)
   //    Steam Web API allows ~100 requests per minute; use concurrency=5 to stay safe
+  const itemsByFbId = new Map(allItems.map((it) => [it.fb_id, it]));
   const entries = [...matched.entries()];
+  const achievementTargets = entries
+    .map(([fbId, info]) => ({fbId, info, item: itemsByFbId.get(fbId)}))
+    .filter(({item, info}) => shouldFetchAchievements(item, info));
+
   const achievementResults = await parallelLimit(
-    entries.map(([fbId, info]) => ({fbId, info})),
+    achievementTargets,
     async ({fbId, info}) => {
       try {
         const achievements = await fetchGameAchievements(apiKey, info.app_id);
@@ -477,44 +483,60 @@ async function syncSteamItemsAndAchievements(apiKey, steamGames) {
     achievementMap.set(r.fbId, r.achievements);
   }
 
-  // 5. Batch update matched items (now with pre-fetched achievement data)
+  // 5. Batch update matched items (only items with actual field changes)
   let updated = 0;
   let achievementsChecked = 0;
   let fullyCompletedCount = 0;
-  const BATCH_LIMIT = 400;
+  const pendingWrites = [];
 
-  for (let i = 0; i < entries.length; i += BATCH_LIMIT) {
-    const batch = db.batch();
-    const chunk = entries.slice(i, i + BATCH_LIMIT);
+  for (const [fbId, info] of entries) {
+    const item = itemsByFbId.get(fbId);
+    const steamPlaytimeHours = Math.round(info.playtime_minutes / 60 * 100) / 100;
+    const updateData = {};
+    let hasChange = false;
 
-    for (const [fbId, info] of chunk) {
-      const item = allItems.find(it => it.fb_id === fbId);
-      const steamPlaytimeHours = Math.round(info.playtime_minutes / 60 * 100) / 100;
-      const updateData = {
-        steam_app_id: info.app_id,
-        steam_last_sync: admin.firestore.FieldValue.serverTimestamp(),
-      };
-
-      // Only write playTime for items allowed to receive Steam data. The matched
-      // set is already filtered upstream; this keeps the write itself guarded
-      // even for rows that already carry a stale steam_app_id.
-      if (canReceiveSteamPlaytime(item) && steamPlaytimeHours > (item.playTime || 0)) {
-        updateData.playTime = steamPlaytimeHours;
-        updated++;
-      }
-
-      // Apply pre-fetched achievement data
-      const achievements = achievementMap.get(fbId);
-      if (achievements !== null && achievements !== undefined) {
-        achievementsChecked++;
-        const allAchieved = achievements.length > 0 && achievements.every(a => a.achieved === 1);
-        updateData.fullyCompleted = allAchieved;
-        if (allAchieved) fullyCompletedCount++;
-      }
-
-      batch.set(db.doc(`items/${fbId}`), updateData, {merge: true});
+    if (item?.steam_app_id !== info.app_id) {
+      updateData.steam_app_id = info.app_id;
+      hasChange = true;
     }
 
+    // Only write playTime for items allowed to receive Steam data. The matched
+    // set is already filtered upstream; this keeps the write itself guarded
+    // even for rows that already carry a stale steam_app_id.
+    if (canReceiveSteamPlaytime(item) && steamPlaytimeHours > (item.playTime || 0)) {
+      updateData.playTime = steamPlaytimeHours;
+      updated++;
+      hasChange = true;
+    }
+
+    // Apply pre-fetched achievement data
+    const achievements = achievementMap.get(fbId);
+    let effectiveFullyCompleted = item?.fullyCompleted === true;
+    if (achievements !== null && achievements !== undefined) {
+      achievementsChecked++;
+      const allAchieved = achievements.length > 0 && achievements.every(a => a.achieved === 1);
+      effectiveFullyCompleted = allAchieved;
+      if (item?.fullyCompleted !== allAchieved) {
+        updateData.fullyCompleted = allAchieved;
+        hasChange = true;
+      }
+    }
+    if (effectiveFullyCompleted) fullyCompletedCount++;
+
+    if (hasChange) {
+      updateData.steam_app_id = info.app_id;
+      updateData.steam_last_sync = admin.firestore.FieldValue.serverTimestamp();
+      pendingWrites.push({fbId, updateData});
+    }
+  }
+
+  const BATCH_LIMIT = 400;
+  for (let i = 0; i < pendingWrites.length; i += BATCH_LIMIT) {
+    const batch = db.batch();
+    const chunk = pendingWrites.slice(i, i + BATCH_LIMIT);
+    for (const {fbId, updateData} of chunk) {
+      batch.set(db.doc(`items/${fbId}`), updateData, {merge: true});
+    }
     await batch.commit();
   }
 
@@ -547,10 +569,9 @@ exports.syncSteamData = onCall({
   timeoutSeconds: 300,
   maxInstances: 1,
   concurrency: 1,
-  // App Check stays off deliberately (reCAPTCHA fails on mainland networks);
-  // callable remains guarded by Firebase Auth + ADMIN_UIDS + claimFunctionQuota.
-  enforceAppCheck: false,
-  consumeAppCheckToken: false,
+  // Enforce App Check with replay protection on Blaze (`main`).
+  enforceAppCheck: true,
+  consumeAppCheckToken: true,
 }, async (request) => {
   // Admin-only access
   if (!request.auth || !ADMIN_UIDS.includes(request.auth.uid)) {
@@ -575,7 +596,7 @@ exports.syncSteamData = onCall({
 
 exports.scheduledSteamSync = onSchedule(
     {
-      schedule: "0 4 * * *",
+      schedule: "0 4 */2 * *",
       timeZone: "Asia/Shanghai",
       secrets: [STEAM_API_KEY],
       timeoutSeconds: 300,

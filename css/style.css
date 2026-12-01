@@ -1010,3 +1010,11 @@ html::-webkit-scrollbar-thumb:hover,
     .fab-main:hover { transform: scale(1.03); }
     .fab-container.open .fab-main { transform: rotate(135deg); }
 }
+
+/* Keep reCAPTCHA Enterprise badge below modals and clear of the admin FAB */
+.grecaptcha-badge {
+    z-index: var(--z-sticky) !important;
+}
+body:has(.fab-container:not(.hidden)) .grecaptcha-badge {
+    bottom: 6.5rem !important;
+}

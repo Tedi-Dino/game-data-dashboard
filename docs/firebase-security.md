@@ -38,25 +38,27 @@ Rules live in `firestore.rules` and are deployed through `firebase.json`.
 > **bypasses these rules entirely**. That is why it dry-runs by default and only
 > writes with `--apply`. Never point it at a project you do not own.
 
-### 3. App Check — deliberately disabled on both Firestore and Cloud Functions
+### 3. App Check — enabled on `main` (Blaze), disabled on `free-tier` (Spark)
 
-For this project, `firestore.googleapis.com` App Check enforcement is
-`UNENFORCED`, the browser never initialises App Check (`FEATURES.APP_CHECK = false`),
-and both `onCall` Cloud Functions (`getAiRecommendations`, `syncSteamData`) set
-`enforceAppCheck: false` and `consumeAppCheckToken: false` (client calls pass
-`limitedUseAppCheckTokens: FEATURES.APP_CHECK`).
+On `main` (Blaze):
 
-Reason: the reCAPTCHA Enterprise token request pulls `www.google.com`, which never
-completes on a mainland network. With enforcement on, the SDK waits for a token
-that never arrives and Firestore reads or callable requests hang or fail. See
-`docs/free-tier-plan.md` §2.1 for the measurements.
+- `firestore.googleapis.com` App Check enforcement is `ENFORCED`.
+- The browser initializes App Check with `ReCaptchaEnterpriseProvider`
+  (`FEATURES.APP_CHECK = true`, site key `6LfMY1YtAAAAABgEaJfHAA5dnQAX-5lThSZT-Bf3`),
+  with allowed domains covering `game-data-dashboard.web.app`,
+  `game-data-dashboard.firebaseapp.com`, and `game.netizen-dino.fun`.
+- Both `onCall` Cloud Functions (`getAiRecommendations`, `syncSteamData`) set
+  `enforceAppCheck: true` and `consumeAppCheckToken: true` (client calls pass
+  `limitedUseAppCheckTokens: FEATURES.APP_CHECK`).
+- On `localhost` / `127.0.0.1`, setting `localStorage.firebase_appcheck_debug_token`
+  wires `self.FIREBASE_APPCHECK_DEBUG_TOKEN` for local testing.
+- A non-blocking health check (`verifyAppCheckToken`) surfaces a banner in
+  `#app-status` if the visitor's network cannot obtain a reCAPTCHA Enterprise
+  token (e.g., if `www.google.com` is blocked).
 
-Consequence: public Firestore reads are not attested, and callables rely on
-Firebase Auth ID tokens + `ADMIN_UIDS` + `claimFunctionQuota` instead of App Check
-tokens. That is acceptable here because read data is intentionally public and all
-privileged/billable Cloud Functions reject non-admin callers before reading secrets
-or calling external APIs. Do not re-enable enforcement before confirming token
-issuance in the App Check console across your target networks.
+*(On the `free-tier` Spark fallback branch, `FEATURES.APP_CHECK` stays `false`,
+and if needed Firestore enforcement can be switched back to `UNENFORCED` per
+`docs/free-tier-plan.md` §2.1.)*
 
 ### 4. Cloud Functions (`main` / Blaze active path)
 
@@ -65,7 +67,7 @@ three functions back the paid-tier features:
 
 - **`getAiRecommendations`** (`onCall`, `maxInstances: 2`, `concurrency: 2`)
 - **`syncSteamData`** (`onCall`, `maxInstances: 1`, `concurrency: 1`)
-- **`scheduledSteamSync`** (`onSchedule`, daily `04:00 Asia/Shanghai`)
+- **`scheduledSteamSync`** (`onSchedule`, every 2 days `04:00 Asia/Shanghai`)
 
 Server-side controls enforced by `functions/index.js`:
 

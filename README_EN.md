@@ -52,9 +52,9 @@ If you plan to modify this repository with Codex, read `AGENTS.md` first. The hi
 | Google sign-in | ✅ | ✅ |
 | Firestore realtime sync | ✅ | ✅ (50k reads / 20k writes per day) |
 | Charts, KPIs, CSV import/export | ✅ | ✅ |
-| Steam sync | ☁️ in-page sync button + daily 04:00 Cloud Scheduler job | 🖥️ local `tools/steam_sync/sync.mjs` |
+| Steam sync | ☁️ in-page sync button + every-2-days 04:00 Cloud Scheduler job | 🖥️ local `tools/steam_sync/sync.mjs` |
 | AI recommendations | ☁️ Cloud Function primary (key in Secret Manager, local key fallback), admin only | 🖥️ browser → DeepSeek (local key), admin only |
-| App Check | ❌ disabled by default (`APP_CHECK: false` / `enforceAppCheck: false`, avoids mainland reCAPTCHA blocking) | ❌ disabled |
+| App Check (Bot Protection) | ✅ enabled (reCAPTCHA Enterprise + Firestore enforced + Cloud Functions replay protection; requires Google reCAPTCHA access) | ❌ disabled |
 
 Nothing unclickable is left on the page: the in-page Steam sync button is shown only to admins when `STEAM_SYNC` is enabled, and the AI panel stays admin-only so visitors see the full-width backlog list.
 
@@ -157,7 +157,7 @@ Too lazy to enter hundreds of Steam games manually? You can use the **Steam Web 
 
 ## 🔧 How to Self-Host
 
-**⚠️ Security Notice:** The code snippets below contain sensitive credentials for your project. **Do NOT upload files with real credentials to a public Git repository.** The Firebase Web API key is public client config; the real security boundary is `firestore.rules`, admin UID checks, and Cloud Functions auth + rate limits. App Check is disabled by default (see `docs/free-tier-plan.md` §2.1).
+**⚠️ Security Notice:** The code snippets below contain sensitive credentials for your project. **Do NOT upload files with real credentials to a public Git repository.** The Firebase Web API key is public client config; the real security boundary is `firestore.rules`, admin UID checks, Cloud Functions auth + rate limits, and App Check (enabled by default on `main` via reCAPTCHA Enterprise; see `docs/free-tier-plan.md` §2.1 if target users cannot reach Google).
 
 1. **Create a Firebase Project**: Go to the [Firebase Console](https://console.firebase.google.com/), create a project, and link a Blaze (pay-as-you-go) billing account (`main` uses Cloud Functions and Cloud Scheduler; switch to the `free-tier` branch if you only want a zero-billing Spark setup).
 
@@ -195,7 +195,7 @@ Too lazy to enter hundreds of Steam games manually? You can use the **Steam Web 
    > `node --test tools/tests/*.mjs` verifies this automatically.
 
 7. **Steam sync**:
-   - On `main` (Blaze), `scheduledSteamSync` runs daily at **04:00 (Asia/Shanghai)**, and admins can also click the header sync button to trigger `syncSteamData`. Disable any local Task Scheduler job to avoid duplicate writes.
+   - On `main` (Blaze), `scheduledSteamSync` runs every 2 days at **04:00 (Asia/Shanghai)**, and admins can also click the header sync button to trigger `syncSteamData`. Disable any local Task Scheduler job to avoid duplicate writes.
    - If you use the `free-tier` (Spark) fallback branch instead, run `node tools/steam_sync/sync.mjs --apply` locally (see `docs/free-tier-plan.md`).
 
 -----

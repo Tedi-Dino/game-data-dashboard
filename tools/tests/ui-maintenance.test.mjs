@@ -5,6 +5,7 @@ import { readFileSync } from 'node:fs';
 import {
     isGameItem, isDramaItem, getSortValue, sortItems, getSearchableText,
     matchesSearch, paginateItems, formatHours, KPI_FILTERS, KPI_FILTER_BY_ELEMENT,
+    validateItemFormData,
 } from '../../js/ui/table-utils.js';
 import { CHART_FIELDS, buildChartSignature, buildItemsHash } from '../../js/ui/chart-signature.js';
 
@@ -136,19 +137,36 @@ test('KPI filters: populations match their labels', () => {
     const playingGame = game({ type: 'steam', status: 'playing', playTime: 10, from: 'purchase' });
     const passedGame = game({ type: 'physical', status: 'passed', playTime: 0, from: 'purchase' });
     const freeGame = game({ type: 'digital', status: 'backlog', playTime: 0, from: 'free' });
+    const giftGame = game({ type: 'steam', status: 'backlog', playTime: 2, from: 'friend' });
     const hardware = game({ type: 'hardware', status: 'empty', playTime: 0, from: 'purchase' });
     const watchedDrama = game({ type: 'drama', status: 'passed', playTime: 4, from: 'free' });
     const backlogDrama = game({ type: 'drama', status: 'backlog', playTime: 0, from: 'free' });
-    const all = [playingGame, passedGame, freeGame, hardware, watchedDrama, backlogDrama];
+    const all = [playingGame, passedGame, freeGame, giftGame, hardware, watchedDrama, backlogDrama];
 
-    assert.equal(all.filter(KPI_FILTERS.all.predicate).length, 6);
-    assert.equal(all.filter(KPI_FILTERS.games.predicate).length, 3);
+    assert.equal(all.filter(KPI_FILTERS.all.predicate).length, 7);
+    assert.equal(all.filter(KPI_FILTERS.games.predicate).length, 4);
     assert.deepEqual(all.filter(KPI_FILTERS.hardware.predicate), [hardware]);
-    assert.equal(all.filter(KPI_FILTERS.unfinishedGames.predicate).length, 2);
-    assert.equal(all.filter(KPI_FILTERS.playedGames.predicate).length, 1);
+    assert.equal(all.filter(KPI_FILTERS.unfinishedGames.predicate).length, 3);
+    assert.equal(all.filter(KPI_FILTERS.playedGames.predicate).length, 2);
     assert.equal(all.filter(KPI_FILTERS.paidGames.predicate).length, 2);
     assert.equal(all.filter(KPI_FILTERS.dramas.predicate).length, 2);
     assert.deepEqual(all.filter(KPI_FILTERS.watchedDramas.predicate), [watchedDrama]);
+});
+
+test('validateItemFormData: catches duplicate ids, negative playtime, and invalid steam_app_id', () => {
+    const existing = [
+        game({ fb_id: 'fb1', id: 's-1', name: 'Game One' }),
+        game({ fb_id: 'fb2', id: 's-2', name: 'Game Two' }),
+    ];
+
+    assert.equal(validateItemFormData({ id: 's-3', name: 'New', playTime: 5 }, existing, ''), null);
+    assert.equal(validateItemFormData({ id: 's-1', name: 'Game One', playTime: 5 }, existing, 'fb1'), null);
+    assert.match(validateItemFormData({ id: 's-1', name: 'Dup' }, existing, ''), /已被/);
+    assert.match(validateItemFormData({ id: 's-1', name: 'Dup' }, existing, 'fb2'), /已被/);
+    assert.match(validateItemFormData({ id: '', name: 'No ID' }, existing, ''), /ID/);
+    assert.match(validateItemFormData({ id: 's-3', name: ' ' }, existing, ''), /名称/);
+    assert.match(validateItemFormData({ id: 's-3', name: 'Neg', playTime: -1 }, existing, ''), /不能为负数/);
+    assert.match(validateItemFormData({ id: 's-3', name: 'BadSteam', steam_app_id: 0 }, existing, ''), /正整数/);
 });
 
 // --- Chart signatures -------------------------------------------------------

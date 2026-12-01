@@ -2,7 +2,11 @@ import { httpsCallable } from 'https://www.gstatic.com/firebasejs/11.6.1/firebas
 import { functions } from '../config/firebase.js';
 import { items } from '../core/state.js';
 import { STATUS_MAP, FEATURES } from '../config/constants.js';
-import { parseRecommendations } from './recommendation-parse.js';
+import {
+    parseRecommendations,
+    buildRecommendationFields,
+    isCloudFallbackEligible,
+} from './recommendation-parse.js';
 
 // --- Local API Key Management ---
 const LOCAL_KEY_STORAGE = 'deepseek_local_api_key';
@@ -23,6 +27,7 @@ let activeAbortController = null;
 // A direct DeepSeek call has no server-side timeout on the free plan. Without
 // this, a stalled socket leaves the modal spinning until the user cancels.
 const AI_REQUEST_TIMEOUT_MS = 60 * 1000;
+const AI_THINKING_TIMEOUT_MS = 95 * 1000;
 
 /**
  * Cancel any in-flight AI request.
@@ -38,25 +43,7 @@ export const cancelAIRequest = () => {
  * Build the prompt string from current game and drama data.
  */
 const buildPrompt = (customPrompt) => {
-    const passedGames = items
-        .filter(i => i.status === 'passed' && i.type !== 'hardware' && i.type !== 'drama')
-        .map(i => `《${i.name}》 (用户评分: ${i.rating || '未评'}/10)`)
-        .join('\n');
-
-    const unpassedGames = items
-        .filter(i => i.status !== 'passed' && i.type !== 'hardware' && i.type !== 'drama')
-        .map(i => `《${i.name}》 (状态: ${STATUS_MAP[i.status] || i.status || '未知'})`)
-        .join('\n');
-
-    const passedDramas = items
-        .filter(i => i.status === 'passed' && i.type === 'drama')
-        .map(i => `《${i.name}》 (用户评分: ${i.rating || '未评'}/10, 类型: ${i.sort || '未分类'})`)
-        .join('\n');
-
-    const unpassedDramas = items
-        .filter(i => i.status !== 'passed' && i.type === 'drama')
-        .map(i => `《${i.name}》 (状态: ${STATUS_MAP[i.status] || i.status || '未知'})`)
-        .join('\n');
+    const { passedGames, unpassedGames, passedDramas, unpassedDramas } = buildRecommendationFields(items, STATUS_MAP);
 
     return { passedGames, unpassedGames, passedDramas, unpassedDramas, prompt: `你是一个资深的影音娱乐推荐助手。请分析一个用户的游戏和剧集数据。
 
@@ -115,7 +102,7 @@ const callDeepSeekDirectly = async (customPrompt, promptData, signal, wasTimedOu
             body: JSON.stringify({
                 model: 'deepseek-v4-pro',
                 messages: [{ role: 'user', content: prompt }],
-                max_tokens: 2000,
+                max_tokens: isThinkingMode() ? 4096 : 2000,
                 temperature: 0.3,
                 ...(isThinkingMode()
                     ? { thinking: { type: 'enabled', reasoning_effort: 'high' } }
@@ -139,8 +126,9 @@ const callDeepSeekDirectly = async (customPrompt, promptData, signal, wasTimedOu
         return parseRecommendations(textContent);
     } catch (error) {
         if (error.name === 'AbortError') {
+            const timeoutSeconds = (isThinkingMode() ? AI_THINKING_TIMEOUT_MS : AI_REQUEST_TIMEOUT_MS) / 1000;
             return { error: wasTimedOut()
-                ? `AI 请求超时（${AI_REQUEST_TIMEOUT_MS / 1000} 秒），请检查网络后重试。`
+                ? `AI 请求超时（${timeoutSeconds} 秒），请检查网络后重试。`
                 : '请求已取消。' };
         }
         console.error('Direct DeepSeek call failed:', error);
@@ -151,18 +139,39 @@ const callDeepSeekDirectly = async (customPrompt, promptData, signal, wasTimedOu
 /**
  * Call the Firebase Cloud Function for AI recommendations.
  */
-const callCloudFunction = async (customPrompt, promptData) => {
+const callCloudFunction = async (customPrompt, promptData, signal, wasTimedOut = () => false) => {
     const { passedGames, unpassedGames, passedDramas, unpassedDramas } = promptData;
     const thinking = isThinkingMode();
 
+    if (signal?.aborted) {
+        const timeoutSeconds = (thinking ? AI_THINKING_TIMEOUT_MS : AI_REQUEST_TIMEOUT_MS) / 1000;
+        return {
+            error: wasTimedOut() ? `AI 请求超时（${timeoutSeconds} 秒），请检查网络后重试。` : '请求已取消。',
+            fallbackEligible: false,
+        };
+    }
+
+    let onAbort;
     try {
         const fn = httpsCallable(functions, 'getAiRecommendations', { limitedUseAppCheckTokens: FEATURES.APP_CHECK });
-        const result = await fn({ passedGames, unpassedGames, passedDramas, unpassedDramas, customPrompt, thinking });
+        const callPromise = fn({ passedGames, unpassedGames, passedDramas, unpassedDramas, customPrompt, thinking });
+        const result = signal
+            ? await Promise.race([
+                callPromise,
+                new Promise((_, reject) => {
+                    onAbort = () => reject(Object.assign(new Error('Aborted'), { name: 'AbortError' }));
+                    signal.addEventListener('abort', onAbort, { once: true });
+                }),
+            ])
+            : await callPromise;
         const data = result.data;
 
         // Error returned as normal response
         if (data && data.error) {
-            return { error: data.error };
+            return {
+                error: data.error,
+                fallbackEligible: String(data.error).includes('DEEPSEEK_API_KEY 未配置'),
+            };
         }
 
         if (!data || !data.output || !data.output.text) {
@@ -171,14 +180,25 @@ const callCloudFunction = async (customPrompt, promptData) => {
 
         return parseRecommendations(data.output.text);
     } catch (error) {
+        if (error.name === 'AbortError') {
+            const timeoutSeconds = (thinking ? AI_THINKING_TIMEOUT_MS : AI_REQUEST_TIMEOUT_MS) / 1000;
+            return {
+                error: wasTimedOut() ? `AI 请求超时（${timeoutSeconds} 秒），请检查网络后重试。` : '请求已取消。',
+                fallbackEligible: false,
+            };
+        }
         console.error('Cloud Function call failed:', error);
         let msg = '调用AI服务时发生未知错误。';
-        if (error.code === 'unavailable') {
+        if (FEATURES.APP_CHECK && ['functions/failed-precondition', 'failed-precondition', 'functions/unauthenticated', 'unauthenticated'].includes(error?.code)) {
+            msg = '调用AI服务失败：人机验证（App Check）未通过，请确认网络可访问 Google reCAPTCHA 后刷新重试。';
+        } else if (error.code === 'unavailable') {
             msg = '无法连接到AI服务，请检查网络连接。';
         } else if (error.message) {
             msg = `调用AI服务失败 [${error.code || 'unknown'}]: ${error.message}`;
         }
-        return { error: msg };
+        return { error: msg, fallbackEligible: isCloudFallbackEligible(error.code) };
+    } finally {
+        if (signal && onAbort) signal.removeEventListener('abort', onAbort);
     }
 };
 
@@ -204,10 +224,11 @@ export const getAIRecommendations = async (customPrompt = '') => {
     const controller = new AbortController();
     activeAbortController = controller;
     let timedOut = false;
+    const timeoutMs = isThinkingMode() ? AI_THINKING_TIMEOUT_MS : AI_REQUEST_TIMEOUT_MS;
     const timeoutId = setTimeout(() => {
         timedOut = true;
         controller.abort();
-    }, AI_REQUEST_TIMEOUT_MS);
+    }, timeoutMs);
 
     try {
         // Free tier: the Cloud Function is not deployed, so go straight to the
@@ -222,18 +243,20 @@ export const getAIRecommendations = async (customPrompt = '') => {
         }
 
         // Otherwise try Cloud Function first
-        const cfResult = await callCloudFunction(customPrompt, promptData);
+        const cfResult = await callCloudFunction(customPrompt, promptData, controller.signal, () => timedOut);
         if (!cfResult.error) return cfResult;
 
-        // Cloud Function failed — try local API key as fallback
-        if (getLocalApiKey()) {
+        // Cloud Function failed due to outage — try local API key as fallback
+        if (cfResult.fallbackEligible !== false && getLocalApiKey() && !controller.signal.aborted) {
             console.log('Cloud Function unavailable, falling back to direct DeepSeek call...');
             return await callDeepSeekDirectly(customPrompt, promptData, controller.signal, () => timedOut);
         }
 
         // Neither works — give helpful error
         return {
-            error: `${cfResult.error}\n\n💡 本地调试提示：如果你在本地运行此页面，请在设置中填入DeepSeek API Key以直接调用AI。`
+            error: cfResult.fallbackEligible !== false
+                ? `${cfResult.error}\n\n💡 本地调试提示：如果你在本地运行此页面，请在设置中填入DeepSeek API Key以直接调用AI。`
+                : cfResult.error
         };
     } finally {
         clearTimeout(timeoutId);

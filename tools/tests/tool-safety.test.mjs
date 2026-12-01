@@ -87,8 +87,9 @@ describe('outbound API calls are bounded', () => {
     it('Cloud Functions set explicit DeepSeek and Steam timeouts', () => {
         const src = read('functions/index.js');
         assert.match(src, /const DEEPSEEK_TIMEOUT_MS = 45 \* 1000/);
+        assert.match(src, /const DEEPSEEK_THINKING_TIMEOUT_MS = 80 \* 1000/);
         assert.match(src, /const STEAM_TIMEOUT_MS = 20 \* 1000/);
-        assert.match(src, /timeout: DEEPSEEK_TIMEOUT_MS/);
+        assert.match(src, /timeout: (?:DEEPSEEK_TIMEOUT_MS|deepseekTimeoutMs)/);
         assert.match(src, /fetch\(url, \{timeout: STEAM_TIMEOUT_MS\}\)/);
         assert.match(src, /maxInstances: 2/);
         assert.match(src, /maxInstances: 1/);

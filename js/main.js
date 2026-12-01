@@ -1,5 +1,5 @@
 // Firebase Auth
-import { auth } from './config/firebase.js';
+import { auth, verifyAppCheckToken } from './config/firebase.js';
 import { onAuthStateChanged, GoogleAuthProvider, signInWithPopup, signOut } from 'https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js';
 
 // Core
@@ -197,23 +197,43 @@ const initApp = () => {
         document.querySelectorAll('.chart-card').forEach(card => card.classList.add('chart-unavailable'));
     }
 
-    // Online/offline banner. Firestore keeps working from cache while offline, so
-    // this is informational rather than blocking.
+    // Online/offline + App Check status banner. Firestore keeps working from
+    // cache while offline, so this is informational rather than blocking.
     const appStatus = document.getElementById('app-status');
-    const updateNetworkStatus = (online) => {
+    let isOffline = navigator.onLine === false;
+    let appCheckWarning = '';
+
+    const renderAppStatus = () => {
         if (!appStatus) return;
-        appStatus.textContent = online
-            ? ''
-            : '当前离线：页面展示缓存数据，新增或修改会在恢复网络后同步。';
-        appStatus.classList.toggle('is-visible', !online);
-        appStatus.dataset.tone = online ? 'ok' : 'warn';
+        const message = isOffline
+            ? '当前离线：页面展示缓存数据，新增或修改会在恢复网络后同步。'
+            : appCheckWarning;
+        appStatus.textContent = message;
+        appStatus.classList.toggle('is-visible', Boolean(message));
+        appStatus.dataset.tone = message ? 'warn' : 'ok';
     };
-    window.addEventListener('offline', () => updateNetworkStatus(false));
-    window.addEventListener('online', () => {
-        updateNetworkStatus(true);
-        showToast('网络已恢复', { tone: 'success' });
+
+    const runAppCheckHealthCheck = async () => {
+        if (!FEATURES.APP_CHECK || isOffline) return;
+        const res = await verifyAppCheckToken();
+        appCheckWarning = res.ok
+            ? ''
+            : '人机验证（reCAPTCHA）未能通过，云端数据或云函数可能受限，请确认网络可访问 Google 或关闭拦截插件后刷新。';
+        renderAppStatus();
+    };
+
+    window.addEventListener('offline', () => {
+        isOffline = true;
+        renderAppStatus();
     });
-    if (navigator.onLine === false) updateNetworkStatus(false);
+    window.addEventListener('online', () => {
+        isOffline = false;
+        renderAppStatus();
+        showToast('网络已恢复', { tone: 'success' });
+        runAppCheckHealthCheck();
+    });
+    renderAppStatus();
+    runAppCheckHealthCheck();
 
     // Auth buttons
     document.getElementById('login-btn')?.addEventListener('click', signInWithGoogle);

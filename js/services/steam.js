@@ -29,7 +29,9 @@ export const triggerSteamSync = async () => {
         return data;
     } catch (error) {
         let msg = 'Steam同步失败。';
-        if (error.code === 'unavailable') msg = '无法连接到服务器。';
+        if (FEATURES.APP_CHECK && ['functions/failed-precondition', 'failed-precondition', 'functions/unauthenticated', 'unauthenticated'].includes(error?.code)) {
+            msg = 'Steam同步失败：人机验证（App Check）未通过，请确认网络可访问 Google reCAPTCHA 后刷新重试。';
+        } else if (error.code === 'unavailable') msg = '无法连接到服务器。';
         else if (error.message) msg = `Steam同步失败: ${error.message}`;
         return { error: msg };
     }

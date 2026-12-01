@@ -1,5 +1,6 @@
 import { collection, doc, setDoc, deleteDoc, onSnapshot, getDocs, query, writeBatch } from 'https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js';
 import { db } from '../config/firebase.js';
+import { FEATURES } from '../config/constants.js';
 import { setItems } from '../core/state.js';
 import { formatDateTime } from '../core/utils.js';
 import { getCachedItems, setCachedItems, getCachedAt } from '../core/cache.js';
@@ -80,10 +81,19 @@ export const setupFirestoreListener = async () => {
         console.error('Error fetching data from Firestore: ', error);
         // Latch the failure so metadata's success callback cannot overwrite it.
         document.body.dataset.itemsLoadError = '1';
-        setBanner('数据加载失败，当前显示的可能不是最新数据', 'error');
+        const isAppCheckFailure = FEATURES.APP_CHECK
+            && ['permission-denied', 'unauthenticated', 'failed-precondition'].includes(error?.code);
+        setBanner(
+            isAppCheckFailure
+                ? '人机验证（App Check）未通过或无法加载，当前显示的可能不是最新数据'
+                : '数据加载失败，当前显示的可能不是最新数据',
+            'error'
+        );
         const subtitle = document.getElementById('dashboard-subtitle');
         if (subtitle) {
-            subtitle.textContent = '加载数据失败，请检查Firebase安全规则。';
+            subtitle.textContent = isAppCheckFailure
+                ? '加载数据失败：人机验证未通过，请确认网络可访问 Google reCAPTCHA 后刷新重试。'
+                : '加载数据失败，请检查Firebase安全规则。';
             subtitle.classList.add('text-red-500');
         }
     });

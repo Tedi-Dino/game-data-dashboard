@@ -2,7 +2,7 @@ import { initializeApp } from 'https://www.gstatic.com/firebasejs/11.6.1/firebas
 import { getAuth } from 'https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js';
 import { getFirestore } from 'https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js';
 import { getFunctions } from 'https://www.gstatic.com/firebasejs/11.6.1/firebase-functions.js';
-import { initializeAppCheck, ReCaptchaEnterpriseProvider } from 'https://www.gstatic.com/firebasejs/11.6.1/firebase-app-check.js';
+import { initializeAppCheck, ReCaptchaEnterpriseProvider, getToken } from 'https://www.gstatic.com/firebasejs/11.6.1/firebase-app-check.js';
 import { FEATURES } from './constants.js';
 
 const firebaseConfig = {
@@ -15,7 +15,7 @@ const firebaseConfig = {
     measurementId: 'G-P9L1V42JK6'
 };
 
-let auth, db, functions;
+let auth, db, functions, appCheck = null;
 
 const showInitFailure = () => {
     // Insert error overlay instead of destroying the entire body
@@ -34,16 +34,19 @@ try {
 }
 
 if (app) {
-    // App Check is an optional hardening layer, not a prerequisite. Two reasons
-    // it stays behind a switch:
-    //   1. On Spark the token request pulls www.google.com/recaptcha, which never
-    //      completes on a mainland network; Firestore then waits for a token that
-    //      will not arrive and the dashboard renders empty.
-    //   2. Keeping it in the same try-block as getAuth/getFirestore used to leave
-    //      `db` undefined and blank the page behind the overlay.
+    // App Check is gated by FEATURES.APP_CHECK and isolated in its own try-block
+    // so a failure never leaves `auth`/`db` undefined behind the init overlay.
     if (FEATURES.APP_CHECK) {
         try {
-            initializeAppCheck(app, {
+            try {
+                if (typeof location !== 'undefined' && (location.hostname === 'localhost' || location.hostname === '127.0.0.1')) {
+                    const debugToken = localStorage.getItem('firebase_appcheck_debug_token');
+                    if (debugToken) {
+                        self.FIREBASE_APPCHECK_DEBUG_TOKEN = debugToken === 'true' ? true : debugToken;
+                    }
+                }
+            } catch {}
+            appCheck = initializeAppCheck(app, {
                 provider: new ReCaptchaEnterpriseProvider('6LfMY1YtAAAAABgEaJfHAA5dnQAX-5lThSZT-Bf3'),
                 isTokenAutoRefreshEnabled: true
             });
@@ -62,4 +65,31 @@ if (app) {
     }
 }
 
-export { auth, db, functions };
+/**
+ * Verify that an App Check token can be obtained within `timeoutMs`.
+ * Non-blocking diagnostic used to surface actionable warnings when reCAPTCHA is unreachable.
+ */
+export const verifyAppCheckToken = async (timeoutMs = 15000) => {
+    if (!FEATURES.APP_CHECK) return { ok: true, skipped: true };
+    if (!appCheck) return { ok: false, reason: 'not-initialized' };
+
+    let timerId = null;
+    try {
+        await Promise.race([
+            getToken(appCheck, false),
+            new Promise((_, reject) => {
+                timerId = setTimeout(() => {
+                    reject(Object.assign(new Error('App Check token timeout'), { code: 'appCheck/timeout' }));
+                }, timeoutMs);
+            }),
+        ]);
+        return { ok: true };
+    } catch (error) {
+        const reason = error?.code === 'appCheck/timeout' ? 'timeout' : 'token-error';
+        return { ok: false, reason, error };
+    } finally {
+        if (timerId !== null) clearTimeout(timerId);
+    }
+};
+
+export { auth, db, functions, appCheck };

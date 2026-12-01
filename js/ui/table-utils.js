@@ -178,7 +178,7 @@ export const KPI_FILTERS = {
     },
     paidGames: {
         label: '付费游戏',
-        predicate: (item) => isGameItem(item) && item.from !== 'free',
+        predicate: (item) => isGameItem(item) && item.from !== 'free' && item.from !== 'friend',
     },
     dramas: { label: '剧集', predicate: (item) => isDramaItem(item) },
     watchedDramas: {
@@ -206,4 +206,39 @@ export const KPI_FILTER_BY_ELEMENT = {
 export const resolveKpiFilter = (elementId) => {
     const key = KPI_FILTER_BY_ELEMENT[elementId];
     return key ? { key, ...KPI_FILTERS[key] } : null;
+};
+
+/**
+ * Validate item form payload before saving to Firestore.
+ * Returns null if valid, or a user-facing error string.
+ */
+export const validateItemFormData = (itemData, existingItems = [], editingFbId = '') => {
+    const id = String(itemData?.id || '').trim();
+    const name = String(itemData?.name || '').trim();
+    if (!id) return '请输入有效的自定义 ID。';
+    if (!name) return '请输入名称。';
+
+    const duplicate = (existingItems || []).find(
+        (existing) => existing && existing.id === id && existing.fb_id !== editingFbId
+    );
+    if (duplicate) {
+        return `自定义 ID "${id}" 已被《${duplicate.name || id}》使用，请更换一个 ID。`;
+    }
+
+    if (itemData.playTime !== null && itemData.playTime !== undefined && itemData.playTime < 0) {
+        return '游玩时长不能为负数。';
+    }
+    if (itemData.episodeCount !== null && itemData.episodeCount !== undefined && itemData.episodeCount < 0) {
+        return '剧集集数不能为负数。';
+    }
+    if (itemData.episodeDuration !== null && itemData.episodeDuration !== undefined && itemData.episodeDuration < 0) {
+        return '每集时长不能为负数。';
+    }
+    if (itemData.steam_app_id !== null && itemData.steam_app_id !== undefined) {
+        if (!Number.isInteger(itemData.steam_app_id) || itemData.steam_app_id <= 0) {
+            return 'Steam App ID 必须是正整数。';
+        }
+    }
+
+    return null;
 };

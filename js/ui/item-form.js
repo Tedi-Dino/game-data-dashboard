@@ -1,8 +1,9 @@
-import { setIsEditingFromList, isEditingFromList } from '../core/state.js';
+import { items, setIsEditingFromList, isEditingFromList } from '../core/state.js';
 import { parseFloatOrNull, parseDateOrNull } from '../core/utils.js';
 import { saveItem, deleteItem as deleteFirestoreItem, updateLastModifiedTimestamp } from '../services/firestore.js';
 import { closeModal, openModal, showConfirmation, showAlert } from './modals.js';
 import { renderItemsList, updateSortHeaders } from './data-table.js';
+import { validateItemFormData } from './table-utils.js';
 
 /**
  * Close the item modal. If we came from the list modal, re-render it.
@@ -66,7 +67,11 @@ export const setFormMode = (mode) => {
     if (gameFields) gameFields.classList.toggle('hidden', isDrama);
     if (dramaFields) dramaFields.classList.toggle('hidden', !isDrama);
     if (fromPriceRow) fromPriceRow.classList.toggle('hidden', isDrama);
-    if (resellFields) resellFields.classList.toggle('hidden', isDrama);
+    if (isDrama) {
+        if (resellFields) resellFields.classList.add('hidden');
+    } else {
+        updateResellFieldsVisibility();
+    }
 
     if (isDrama) {
         if (itemFrom) itemFrom.value = 'free';
@@ -106,6 +111,28 @@ export const updateSteamFieldsVisibility = () => {
     if (steamFields && itemType) {
         steamFields.classList.toggle('hidden', itemType.value !== 'steam');
     }
+};
+
+/**
+ * Toggle resell fields visibility: shown for physical/hardware items, or when
+ * an existing record already has sellDate/sellPrice populated.
+ */
+export const updateResellFieldsVisibility = () => {
+    const formMode = document.getElementById('form-mode')?.value || 'game';
+    const itemType = document.getElementById('item-type');
+    const resellFields = document.getElementById('resell-fields');
+    if (!resellFields) return;
+    if (formMode === 'drama') {
+        resellFields.classList.add('hidden');
+        return;
+    }
+    const type = itemType?.value;
+    const hasSellData = Boolean(
+        document.getElementById('sell-date')?.value ||
+        document.getElementById('sell-price')?.value
+    );
+    const shouldShow = type === 'physical' || type === 'hardware' || hasSellData;
+    resellFields.classList.toggle('hidden', !shouldShow);
 };
 
 /**
@@ -210,6 +237,11 @@ export const setupItemForm = () => {
 
             const fbId = itemIdEl.value;
             const itemData = readFormData();
+            const validationError = validateItemFormData(itemData, items, fbId);
+            if (validationError) {
+                showAlert(validationError);
+                return;
+            }
 
             // Prevent double submit
             saveBtn.disabled = true;
@@ -298,11 +330,13 @@ export const setupItemForm = () => {
     if (itemType) {
         itemType.addEventListener('change', () => {
             updateSteamFieldsVisibility();
+            updateResellFieldsVisibility();
             if (!itemIdEl.value && !itemCustomId.value) {
                 itemCustomId.value = `${itemType.value.charAt(0)}-${crypto.randomUUID().slice(0, 8)}`;
             }
         });
         // Set initial visibility based on default type
         updateSteamFieldsVisibility();
+        updateResellFieldsVisibility();
     }
 };

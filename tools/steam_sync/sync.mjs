@@ -38,6 +38,7 @@ import {
     canLinkSteamItem,
     fuzzyMatch,
     mergeMonthDeltas,
+    shouldFetchAchievements,
     toStateDocuments,
 } from './lib.mjs';
 import {
@@ -179,7 +180,10 @@ async function main() {
     // 3. Achievements
     const achievementsByApp = new Map();
     if (!SKIP_ACHIEVEMENTS) {
-        const entries = [...matched.values()];
+        const byFbId = new Map(allItems.map((item) => [item.fb_id, item]));
+        const entries = [...matched.entries()]
+            .filter(([fbId, info]) => shouldFetchAchievements(byFbId.get(fbId), info))
+            .map(([, info]) => info);
         log(`拉取成就: ${entries.length} 个 app（并发 5）...`);
         const results = await parallelLimit(
             entries,

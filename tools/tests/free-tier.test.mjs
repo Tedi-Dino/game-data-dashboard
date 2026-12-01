@@ -75,6 +75,15 @@ describe("FEATURES switches", () => {
                 "functions/index.js must not enforce App Check when FEATURES.APP_CHECK is false");
             assert.doesNotMatch(fnSrc, /consumeAppCheckToken:\s*true/,
                 "functions/index.js must not consume App Check tokens when FEATURES.APP_CHECK is false");
+        } else {
+            assert.ok((fnSrc.match(/enforceAppCheck:\s*true/g) || []).length >= 2,
+                "functions/index.js must enforce App Check on both callables when FEATURES.APP_CHECK is true");
+            assert.doesNotMatch(fnSrc, /enforceAppCheck:\s*false/,
+                "functions/index.js must not disable enforceAppCheck when FEATURES.APP_CHECK is true");
+            assert.ok((fnSrc.match(/consumeAppCheckToken:\s*true/g) || []).length >= 2,
+                "functions/index.js must consume App Check tokens on both callables when FEATURES.APP_CHECK is true");
+            assert.doesNotMatch(fnSrc, /consumeAppCheckToken:\s*false/,
+                "functions/index.js must not disable consumeAppCheckToken when FEATURES.APP_CHECK is true");
         }
     });
 });
@@ -147,11 +156,22 @@ describe("shared Steam matching core", () => {
         assert.equal(matched.size, 2, "one app per row");
     });
 
-    it("keeps dramas and hardware out of the candidate set", () => {
+    it("keeps dramas, hardware, and non-Steam platforms out of the candidate set", () => {
         assert.equal(core.canLinkSteamItem({ type: "drama" }), false);
         assert.equal(core.canLinkSteamItem({ type: "hardware" }), false);
+        assert.equal(core.canLinkSteamItem({ type: "physical" }), false);
+        assert.equal(core.canLinkSteamItem({ type: "ps" }), false);
+        assert.equal(core.canLinkSteamItem({ type: "epic" }), false);
         assert.equal(core.canLinkSteamItem({ type: "steam", steam_override: false }), false);
         assert.equal(core.canLinkSteamItem({ type: "steam" }), true);
+    });
+
+    it("skips achievement polling when already completed or already checked without playtime change", () => {
+        assert.equal(core.shouldFetchAchievements({ type: "steam", steam_app_id: 1, playTime: 10, fullyCompleted: true }, { app_id: 1, playtime_minutes: 900 }), false);
+        assert.equal(core.shouldFetchAchievements({ type: "steam", steam_app_id: 1, playTime: 10, fullyCompleted: false }, { app_id: 1, playtime_minutes: 600 }), false);
+        assert.equal(core.shouldFetchAchievements({ type: "steam", steam_app_id: 1, playTime: 10, fullyCompleted: false }, { app_id: 1, playtime_minutes: 720 }), true);
+        assert.equal(core.shouldFetchAchievements({ type: "steam", steam_app_id: 1, playTime: 10 }, { app_id: 1, playtime_minutes: 600 }), true);
+        assert.equal(core.shouldFetchAchievements({ type: "steam", playTime: 10, fullyCompleted: false }, { app_id: 1, playtime_minutes: 600 }), true);
     });
 });
 
@@ -192,6 +212,27 @@ describe("local runner writes the same shapes as the Cloud Function", () => {
         assert.equal(byId.b.fullyCompleted, false);
         assert.equal(plan.achievementsChecked, 2);
         assert.equal(plan.fullyCompletedCount, 1);
+    });
+
+    it("skips unchanged items already bound with identical playTime and fullyCompleted", () => {
+        const unchangedMatched = new Map([
+            ["a", { app_id: 1, playtime_minutes: 300 }],
+            ["b", { app_id: 2, playtime_minutes: 600 }],
+        ]);
+        const items = [
+            { fb_id: "a", name: "A", type: "steam", steam_app_id: 1, playTime: 5, fullyCompleted: false },
+            { fb_id: "b", name: "B", type: "steam", steam_app_id: 2, playTime: 10, fullyCompleted: true },
+        ];
+        const plan = buildItemUpdates({
+            matched: unchangedMatched,
+            allItems: items,
+            achievementsByApp: new Map([[1, [{ achieved: 1 }, { achieved: 0 }]]]),
+            observedAt,
+        });
+        assert.equal(plan.updates.length, 0);
+        assert.equal(plan.updated, 0);
+        assert.equal(plan.achievementsChecked, 1);
+        assert.equal(plan.fullyCompletedCount, 1, "already-completed skipped items still count toward total");
     });
 
     it("accumulates month deltas onto the existing document", () => {

@@ -227,14 +227,26 @@ export const setupPlayNextModal = () => {
     if (closeBtn) {
         closeBtn.addEventListener('click', () => closeModal(playNextModal));
     }
-    // Escape and backdrop clicks must cancel an in-flight request too.
-    onModalClose(playNextModal, () => cancelAIRequest());
 
     // --- AI recommendation request ---
     let aiRequestPending = false;
+    let requestSeq = 0;
+
+    // Escape and backdrop clicks must cancel an in-flight request too, and unlock the UI.
+    onModalClose(playNextModal, () => {
+        requestSeq += 1;
+        aiRequestPending = false;
+        cancelAIRequest();
+        if (aiPromptSendBtn) {
+            aiPromptSendBtn.disabled = false;
+            aiPromptSendBtn.removeAttribute('aria-busy');
+        }
+    });
+
     const sendRequest = async () => {
         if (aiRequestPending) return;
         const customPrompt = aiPromptInput?.value || '';
+        const mySeq = ++requestSeq;
 
         aiRequestPending = true;
         if (aiPromptSendBtn) {
@@ -248,6 +260,7 @@ export const setupPlayNextModal = () => {
 
         try {
             const result = await getAIRecommendations(customPrompt);
+            if (mySeq !== requestSeq) return;
 
             if (!aiRecommendationsList) return;
 
@@ -271,15 +284,18 @@ export const setupPlayNextModal = () => {
                 aiRecommendationsList.innerHTML = '<p class="text-stone-500 text-center py-6">AI 暂时没有找到合适的推荐。</p>';
             }
         } catch (error) {
+            if (mySeq !== requestSeq) return;
             console.error('AI recommendation request failed:', error);
             if (aiRecommendationsList) {
                 aiRecommendationsList.innerHTML = '<div class="ai-error" role="alert">请求失败，请检查网络连接后重试。</div>';
             }
         } finally {
-            aiRequestPending = false;
-            if (aiPromptSendBtn) {
-                aiPromptSendBtn.disabled = false;
-                aiPromptSendBtn.removeAttribute('aria-busy');
+            if (mySeq === requestSeq) {
+                aiRequestPending = false;
+                if (aiPromptSendBtn) {
+                    aiPromptSendBtn.disabled = false;
+                    aiPromptSendBtn.removeAttribute('aria-busy');
+                }
             }
         }
     };

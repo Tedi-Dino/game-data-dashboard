@@ -3,23 +3,21 @@ export const ADMIN_UIDS = ['ZPyHfPGUI4elNvRN2Q30ZqfzT6X2'];
 
 // Firebase plan feature switches — Blaze (paid-tier) is the primary branch (`main`),
 // while `free-tier` (Spark) is kept as the fallback branch (see docs/free-tier-plan.md).
-//   Blaze (main / paid-tier): {STEAM_SYNC: true, SCHEDULED_SYNC: true, AI_LOCAL_ONLY: false}
-//   Spark (free-tier):        {STEAM_SYNC: false, SCHEDULED_SYNC: false, AI_LOCAL_ONLY: true}
+//   Blaze (main / paid-tier): {STEAM_SYNC: true, SCHEDULED_SYNC: true, AI_LOCAL_ONLY: false, APP_CHECK: true}
+//   Spark (free-tier):        {STEAM_SYNC: false, SCHEDULED_SYNC: false, AI_LOCAL_ONLY: true, APP_CHECK: false}
 export const FEATURES = {
     // Manual Steam sync via the `syncSteamData` Cloud Function.
     STEAM_SYNC: true,
-    // Daily 04:00 `scheduledSteamSync` run by Cloud Scheduler.
+    // Every-2-days 04:00 `scheduledSteamSync` run by Cloud Scheduler (`0 4 */2 * *`).
     // Requires STEAM_SYNC: without Cloud Functions there is nothing to schedule.
     SCHEDULED_SYNC: true,
     // AI recommendations call the Cloud Function first on Blaze (falls back to
     // local DeepSeek API key if configured).
     AI_LOCAL_ONLY: false,
-    // App Check (reCAPTCHA Enterprise). Kept off deliberately even on Blaze:
-    // the token request pulls www.google.com/recaptcha, which never completes on
-    // a mainland network, and Firestore/Functions would block on missing tokens.
-    // Firestore enforcement is UNENFORCED and Cloud Functions enforceAppCheck
-    // is false; callables remain guarded by Firebase Auth + ADMIN_UIDS + quotas.
-    APP_CHECK: false,
+    // App Check (reCAPTCHA Enterprise). Enabled on Blaze (`main`), requiring
+    // access to www.google.com/recaptcha. Keep false on `free-tier` (Spark) or
+    // when mainland networks cannot reach Google reCAPTCHA.
+    APP_CHECK: true,
 };
 
 // Guard against a half-flipped config (e.g. enabling the schedule while the

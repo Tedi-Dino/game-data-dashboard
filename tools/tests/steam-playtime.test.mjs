@@ -11,6 +11,36 @@ describe("Steam playtime pure calculations", () => {
     assert.equal(getMonthKey("2026-01-01T00:00:00Z"), "2026-01");
   });
 
+  it("extracts month key from Firestore Timestamp-like objects", () => {
+    const ts = { toDate: () => new Date("2026-11-22T04:00:00Z") };
+    assert.equal(getMonthKey(ts), "2026-11");
+    assert.equal(getMonthKey({ toDate: () => new Date("invalid") }), null);
+  });
+
+  it("writes month deltas when observedAt is a Firestore Timestamp-like object", () => {
+    const ts = { toDate: () => new Date("2026-11-22T04:00:00Z") };
+    const result = buildSnapshotChanges({
+      games: [{appid: 10, name: "Game", playtime_forever: 200}],
+      states: new Map([["10", {appId: 10, name: "Game", initialTotalMinutes: 120, lastTotalMinutes: 120, anomalyCount: 0}]]),
+      trackingInitialized: true,
+      observedAt: ts,
+    });
+    assert.equal(result.month, "2026-11");
+    assert.equal(result.monthDeltas[10], 80);
+    assert.equal(result.stateChanges.length, 1);
+  });
+
+  it("skips stateChanges when delta is zero, no anomaly, and name is unchanged", () => {
+    const result = buildSnapshotChanges({
+      games: [{appid: 10, name: "Game", playtime_forever: 120}],
+      states: new Map([["10", {appId: 10, name: "Game", initialTotalMinutes: 120, lastTotalMinutes: 120, anomalyCount: 0}]]),
+      trackingInitialized: true,
+      observedAt: new Date("2026-11-22T04:00:00Z"),
+    });
+    assert.deepEqual(result.monthDeltas, {});
+    assert.equal(result.stateChanges.length, 0);
+  });
+
   it("computes positive, zero, and decreased counters", () => {
     assert.deepEqual(computeDelta(120, 180), {deltaMinutes: 60, anomaly: null});
     assert.deepEqual(computeDelta(180, 180), {deltaMinutes: 0, anomaly: null});

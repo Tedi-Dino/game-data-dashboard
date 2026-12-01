@@ -6,7 +6,11 @@
  */
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { parseRecommendations } from '../../js/services/recommendation-parse.js';
+import {
+    parseRecommendations,
+    buildRecommendationFields,
+    isCloudFallbackEligible,
+} from '../../js/services/recommendation-parse.js';
 
 test('parseRecommendations: parses a plain JSON array', () => {
     const text = '[{"name":"A","reason":"r1","type":"游戏"},{"name":"B","reason":"r2","type":"剧集"}]';
@@ -68,4 +72,41 @@ test('parseRecommendations: returns error for empty / null input', () => {
     assert.ok(parseRecommendations('').error);
     assert.ok(parseRecommendations(null).error);
     assert.ok(parseRecommendations(undefined).error);
+});
+
+test('buildRecommendationFields: caps fields within maxFieldLength and prioritizes recent/active items', () => {
+    const items = [
+        { name: 'OldPassed', type: 'steam', status: 'passed', passDate: '2023-01-01', rating: 9 },
+        { name: 'NewPassed', type: 'steam', status: 'passed', passDate: '2026-10-01', rating: 8 },
+        { name: 'BacklogGame', type: 'steam', status: 'backlog', purchaseDate: '2025-05-01' },
+        { name: 'PlayingGame', type: 'steam', status: 'playing', purchaseDate: '2024-01-01' },
+        { name: 'PassedDrama', type: 'drama', status: 'passed', passDate: '2026-09-01', rating: 9, sort: '动画' },
+        { name: 'Hardware', type: 'hardware', status: 'empty' },
+    ];
+    const statusMap = { playing: '进行中', backlog: '待玩', passed: '已完成' };
+
+    const full = buildRecommendationFields(items, statusMap, 9500);
+    assert.ok(full.passedGames.startsWith('《NewPassed》'));
+    assert.ok(full.unpassedGames.startsWith('《PlayingGame》'));
+    assert.match(full.passedDramas, /《PassedDrama》.*动画/);
+    assert.equal(full.passedGames.includes('Hardware'), false);
+    assert.equal(full.unpassedGames.includes('Hardware'), false);
+
+    // Cap to fit only the first item
+    const capped = buildRecommendationFields(items, statusMap, 30);
+    assert.ok(capped.passedGames.length <= 30);
+    assert.ok(capped.passedGames.includes('NewPassed'));
+    assert.equal(capped.passedGames.includes('OldPassed'), false);
+});
+
+test('isCloudFallbackEligible: blocks fallback on auth/validation/quota errors and allows outages', () => {
+    assert.equal(isCloudFallbackEligible('permission-denied'), false);
+    assert.equal(isCloudFallbackEligible('functions/resource-exhausted'), false);
+    assert.equal(isCloudFallbackEligible('functions/invalid-argument'), false);
+    assert.equal(isCloudFallbackEligible('unauthenticated'), false);
+    assert.equal(isCloudFallbackEligible('failed-precondition'), false);
+    assert.equal(isCloudFallbackEligible('unavailable'), true);
+    assert.equal(isCloudFallbackEligible('functions/unavailable'), true);
+    assert.equal(isCloudFallbackEligible('not-found'), true);
+    assert.equal(isCloudFallbackEligible(''), true);
 });

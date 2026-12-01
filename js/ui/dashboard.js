@@ -11,7 +11,7 @@ export const calcKPIs = () => {
     // flowing through the original local amortization path, so they stay counted here.
     const hardware = items.filter(i => i.type === 'hardware');
     const dramas = items.filter(i => i.type === 'drama');
-    const gamesForCostCalc = games.filter(g => g.from !== 'free');
+    const gamesForCostCalc = games.filter(g => g.from !== 'free' && g.from !== 'friend');
 
     const totalActual = items.reduce((s, i) => s + netCost(i), 0);
     const gameActual = games.reduce((s, i) => s + netCost(i), 0);
@@ -95,7 +95,7 @@ export const updateKpiTooltips = () => {
 
     // Cost per hour (most & least expensive)
     const gamesCph = games
-        .filter(g => g.playTime > 0 && g.from !== 'free')
+        .filter(g => g.playTime > 0 && g.from !== 'free' && g.from !== 'friend')
         .map(g => ({ ...g, cph: netCost(g) / g.playTime }));
     const cheapest = [...gamesCph].sort((a, b) => a.cph - b.cph).slice(0, 5);
     const mostExpensive = [...gamesCph].sort((a, b) => b.cph - a.cph).slice(0, 5);

@@ -7,13 +7,23 @@ const shouldUseSteamPlaytime = (item) => Boolean(item && item.steam_app_id != nu
 
 // Items eligible to be LINKED to a Steam app — used before an app id is known,
 // e.g. when filtering the candidate set fed into fuzzy matching.
-// Deliberately does NOT require steam_app_id: unbound items are exactly what
-// matching is looking for, so shouldUseSteamPlaytime would filter everything out.
-const canLinkSteamItem = (item) => Boolean(item && item.steam_override !== false && item.type !== "drama" && item.type !== "hardware");
+// Restricted to Steam rows so identically named console/other-platform entries
+// are never bound to Steam playtime or achievements.
+const canLinkSteamItem = (item) => Boolean(item && item.type === "steam" && item.steam_override !== false);
+
+const toDate = (value) => {
+  if (!value) return null;
+  if (typeof value.toDate === "function") {
+    const converted = value.toDate();
+    return converted instanceof Date && !Number.isNaN(converted.getTime()) ? converted : null;
+  }
+  const observed = value instanceof Date ? value : new Date(value);
+  return Number.isNaN(observed.getTime()) ? null : observed;
+};
 
 const getMonthKey = (date) => {
-  const observed = date instanceof Date ? date : new Date(date);
-  if (Number.isNaN(observed.getTime())) return null;
+  const observed = toDate(date);
+  if (!observed) return null;
   return `${observed.getUTCFullYear()}-${String(observed.getUTCMonth() + 1).padStart(2, "0")}`;
 };
 
@@ -87,16 +97,24 @@ const buildSnapshotChanges = ({games, states, trackingInitialized, observedAt}) 
     const {deltaMinutes, anomaly} = computeDelta(existing.lastTotalMinutes, currentMinutes);
     if (deltaMinutes > 0 && month) monthDeltas[appId] = deltaMinutes;
     if (anomaly) anomalies.push({appId, ...anomaly, observedAt});
-    stateChanges.push({
-      ...existing,
-      appId,
-      name: game.name || existing.name || String(appId),
-      lastTotalMinutes: currentMinutes,
-      lastObservedAt: observedAt,
-      lastDeltaMinutes: deltaMinutes,
-      anomalyCount: (existing.anomalyCount || 0) + (anomaly ? 1 : 0),
-      lastAnomaly: anomaly ? {...anomaly, observedAt} : (existing.lastAnomaly || null),
-    });
+    const nextName = game.name || existing.name || String(appId);
+    const unchanged =
+      deltaMinutes === 0 &&
+      !anomaly &&
+      existing.name === nextName &&
+      existing.lastTotalMinutes === currentMinutes;
+    if (!unchanged) {
+      stateChanges.push({
+        ...existing,
+        appId,
+        name: nextName,
+        lastTotalMinutes: currentMinutes,
+        lastObservedAt: observedAt,
+        lastDeltaMinutes: deltaMinutes,
+        anomalyCount: (existing.anomalyCount || 0) + (anomaly ? 1 : 0),
+        lastAnomaly: anomaly ? {...anomaly, observedAt} : (existing.lastAnomaly || null),
+      });
+    }
   }
 
   return {month, stateChanges, monthDeltas, anomalies};

@@ -14,11 +14,11 @@ const require = createRequire(import.meta.url);
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 
 // Shared with the Cloud Function so both paths match names identically.
-const { canLinkSteamItem, canReceiveSteamPlaytime, fuzzyMatch } = require(
+const { canLinkSteamItem, canReceiveSteamPlaytime, shouldFetchAchievements, fuzzyMatch } = require(
     path.join(repoRoot, 'functions/steam-sync-core.js')
 );
 
-export { canLinkSteamItem, canReceiveSteamPlaytime, fuzzyMatch };
+export { canLinkSteamItem, canReceiveSteamPlaytime, shouldFetchAchievements, fuzzyMatch };
 
 // Firestore documents are capped at 1 MiB. The Cloud Function switches to an
 // `apps` subcollection above 750 KB; the local runner refuses instead of
@@ -50,27 +50,40 @@ export function buildItemUpdates({ matched, allItems, achievementsByApp, observe
     for (const [fbId, info] of matched) {
         const item = byFbId.get(fbId);
         const steamPlaytimeHours = roundHours(info.playtime_minutes);
-        const fields = {
-            steam_app_id: info.app_id,
-            steam_last_sync: observedAt,
-        };
+        const fields = {};
+        let hasChange = false;
+
+        if (item?.steam_app_id !== info.app_id) {
+            fields.steam_app_id = info.app_id;
+            hasChange = true;
+        }
 
         // Only write playTime for rows allowed to receive Steam data, and never
         // lower a manually entered value. Matches the Cloud Function exactly.
         if (canReceiveSteamPlaytime(item) && steamPlaytimeHours > (Number(item?.playTime) || 0)) {
             fields.playTime = steamPlaytimeHours;
             updated++;
+            hasChange = true;
         }
 
         const achievements = achievementsByApp?.get(info.app_id);
+        let effectiveFullyCompleted = item?.fullyCompleted === true;
         if (Array.isArray(achievements) && achievements.length > 0) {
             achievementsChecked++;
             const allAchieved = achievements.every((a) => a.achieved === 1);
-            fields.fullyCompleted = allAchieved;
-            if (allAchieved) fullyCompletedCount++;
+            effectiveFullyCompleted = allAchieved;
+            if (item?.fullyCompleted !== allAchieved) {
+                fields.fullyCompleted = allAchieved;
+                hasChange = true;
+            }
         }
+        if (effectiveFullyCompleted) fullyCompletedCount++;
 
-        updates.push({ fbId, fields });
+        if (hasChange) {
+            fields.steam_app_id = info.app_id;
+            fields.steam_last_sync = observedAt;
+            updates.push({ fbId, fields });
+        }
     }
 
     return { updates, updated, achievementsChecked, fullyCompletedCount };

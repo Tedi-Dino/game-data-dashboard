@@ -49,9 +49,9 @@
 | Google 登录 | ✅ | ✅ |
 | Firestore 实时同步 | ✅ | ✅（50k 读 / 20k 写 每天） |
 | 图表、KPI、CSV 导入导出 | ✅ | ✅ |
-| Steam 数据同步 | ☁️ 页内一键同步 + 每日 04:00 Cloud Scheduler 自动同步 | 🖥️ 本机手动运行 `tools/steam_sync/sync.mjs` |
+| Steam 数据同步 | ☁️ 页内一键同步 + 每两天 04:00 Cloud Scheduler 自动同步 | 🖥️ 本机手动运行 `tools/steam_sync/sync.mjs` |
 | AI 推荐 | ☁️ 默认走 Cloud Function（Secret Manager 存 Key，支持本地 Key 兜底），仅管理员可见 | 🖥️ 浏览器直连 DeepSeek（本机存 Key），仅管理员可见 |
-| App Check | ❌ 默认关闭（`APP_CHECK: false` / `enforceAppCheck: false`，避免国内无法拉取 reCAPTCHA 令牌导致阻塞） | ❌ 关闭 |
+| App Check（人机验证） | ✅ 已开启（reCAPTCHA Enterprise + Firestore 强制 + 云函数重放保护，需访问 Google reCAPTCHA） | ❌ 关闭 |
 
 页面上不会出现不可用入口：管理员登录且 `STEAM_SYNC` 为 `true` 时显示页内同步按钮；AI 推荐面板始终仅对管理员显示，访客只看到占满宽度的待玩清单。
 
@@ -154,7 +154,7 @@ js/
 
 ## 🔧 如何自行部署
 
-**⚠️ 安全提示：** 以下步骤中的代码片段包含了您项目的敏感凭证。**请勿将填写有真实凭证的文件直接上传到公开的 Git 仓库。** Firebase Web API Key 本身可以公开，真正的边界是 `firestore.rules`、管理员 UID 与 Cloud Functions 鉴权限流；App Check 默认关闭（原因见 `docs/free-tier-plan.md` §2.1）。
+**⚠️ 安全提示：** 以下步骤中的代码片段包含了您项目的敏感凭证。**请勿将填写有真实凭证的文件直接上传到公开的 Git 仓库。** Firebase Web API Key 本身可以公开，真正的边界是 `firestore.rules`、管理员 UID、Cloud Functions 鉴权限流以及 App Check（`main` 默认开启 reCAPTCHA Enterprise 人机验证；如目标访问网络无法连接 Google，可按 `docs/free-tier-plan.md` §2.1 关闭）。
 
 1. **创建Firebase项目**: 前往 [Firebase 控制台](https://console.firebase.google.com/) 创建一个项目并关联 Blaze（按量付费）结算账号（`main` 主线使用 Cloud Functions 与 Cloud Scheduler；若只需静态免费版，可切换至 `free-tier` 分支）。
 
@@ -191,7 +191,7 @@ js/
    > 运行 `node --test tools/tests/*.mjs` 可自动校验。
 
 7. **Steam 自动同步**:
-   - 在 `main`（Blaze）下，`scheduledSteamSync` 会于每日 **04:00 (Asia/Shanghai)** 自动运行，管理员也可点击页头同步按钮手动触发 `syncSteamData`。如之前在本机配置过任务计划程序，请停用本地任务以避免重复写入。
+   - 在 `main`（Blaze）下，`scheduledSteamSync` 会于每两天 **04:00 (Asia/Shanghai)** 自动运行，管理员也可点击页头同步按钮手动触发 `syncSteamData`。如之前在本机配置过任务计划程序，请停用本地任务以避免重复写入。
    - 若切换到 `free-tier`（Spark）备用分支，则改用本机脚本 `node tools/steam_sync/sync.mjs --apply` 同步（详见 `docs/free-tier-plan.md`）。
 
 -----

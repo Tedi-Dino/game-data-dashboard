@@ -15,6 +15,19 @@ const { shouldUseSteamPlaytime, canLinkSteamItem } = require("./steam-playtime.j
 // merge:true) must not keep pulling Steam minutes into a manually entered value.
 const canReceiveSteamPlaytime = (item) => canLinkSteamItem(item) && item.type === "steam";
 
+/**
+ * Decide whether an item needs an achievement API check on this sync run.
+ * Skips items already marked 100% completed, and skips items whose achievements
+ * were already checked when neither app binding nor playtime changed.
+ */
+function shouldFetchAchievements(item, info) {
+  if (!item || item.fullyCompleted === true) return false;
+  if (item.fullyCompleted === undefined || item.fullyCompleted === null) return true;
+  if (item.steam_app_id !== info?.app_id) return true;
+  const steamPlaytimeHours = Math.round((Number(info?.playtime_minutes) || 0) / 60 * 100) / 100;
+  return canReceiveSteamPlaytime(item) && steamPlaytimeHours > (Number(item.playTime) || 0);
+}
+
 function normalizeName(name) {
   return name
     .replace(/™|\(R\)|\(C\)|®|©|℠/g, '')
@@ -117,6 +130,7 @@ function fuzzyMatch(steamGames, existingItems) {
 module.exports = {
   canLinkSteamItem,
   canReceiveSteamPlaytime,
+  shouldFetchAchievements,
   normalizeName,
   levenshtein,
   fuzzyMatch,

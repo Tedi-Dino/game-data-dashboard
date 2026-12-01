@@ -6,7 +6,7 @@ import {
 import { TYPE_MAP, FROM_MAP, STATUS_MAP } from '../config/constants.js';
 import { openModal, closeModal } from './modals.js';
 import { isAdmin } from './auth.js';
-import { setFormMode, resetFormModeMemory } from './item-form.js';
+import { setFormMode, resetFormModeMemory, updateResellFieldsVisibility } from './item-form.js';
 import {
     KPI_FILTERS, sortItems, matchesSearch, paginateItems, formatHours,
 } from './table-utils.js';
@@ -434,7 +434,11 @@ export const handleEditItem = (fbId) => {
     } else {
         document.getElementById('item-from').value = item.from || 'purchase';
         document.getElementById('purchase-price').value = item.purchasePrice ?? '';
-        document.getElementById('item-type').value = item.type;
+        const itemTypeSelect = document.getElementById('item-type');
+        const normalizedType = item.type === 'ms' && itemTypeSelect && !Array.from(itemTypeSelect.options).some(o => o.value === 'ms')
+            ? 'xbox'
+            : item.type;
+        if (itemTypeSelect) itemTypeSelect.value = normalizedType;
         document.getElementById('play-time').value = item.playTime ?? '';
         document.getElementById('item-status').value = item.status || 'empty';
         document.getElementById('item-rating').value = item.rating ?? '';
@@ -444,7 +448,7 @@ export const handleEditItem = (fbId) => {
         document.getElementById('sell-price').value = item.sellPrice ?? '';
 
         const steamFields = document.getElementById('steam-fields');
-        if (steamFields) steamFields.classList.toggle('hidden', item.type !== 'steam');
+        if (steamFields) steamFields.classList.toggle('hidden', normalizedType !== 'steam');
         const steamAppIdInput = document.getElementById('steam-app-id');
         if (steamAppIdInput) steamAppIdInput.value = item.steam_app_id ?? '';
         const steamOverrideCheckbox = document.getElementById('steam-override');
@@ -454,6 +458,7 @@ export const handleEditItem = (fbId) => {
         if (fullyCompletedCheckbox) fullyCompletedCheckbox.checked = !!item.fullyCompleted;
 
         document.getElementById('item-remarks').value = item.remarks || '';
+        updateResellFieldsVisibility();
     }
 
     document.getElementById('delete-btn').classList.remove('hidden');

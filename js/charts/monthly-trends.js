@@ -17,15 +17,23 @@ const asDate = (value) => {
     return Number.isNaN(date.getTime()) ? null : date;
 };
 
+const toLocalMidnight = (date) => {
+    if (!(date instanceof Date) || Number.isNaN(date.getTime())) return null;
+    return new Date(date.getFullYear(), date.getMonth(), date.getDate());
+};
+
 export const calcAmortizedPlaytime = (totalHours, startDate, endDate, monthStart, monthEnd) => {
-    const start = asDate(startDate);
-    const end = asDate(endDate);
-    if (!Number.isFinite(totalHours) || totalHours <= 0 || !start || !end || start > end) return 0;
-    if (!(start <= monthEnd && end >= monthStart)) return 0;
-    const totalDays = Math.max(1, (end - start) / (1000 * 60 * 60 * 24) + 1);
-    const effectiveStart = new Date(Math.max(start.getTime(), monthStart.getTime()));
-    const effectiveEnd = new Date(Math.min(end.getTime(), monthEnd.getTime()));
-    const days = (effectiveEnd - effectiveStart) / (1000 * 60 * 60 * 24) + 1;
+    const start = toLocalMidnight(asDate(startDate));
+    const end = toLocalMidnight(asDate(endDate));
+    const mStart = toLocalMidnight(asDate(monthStart));
+    const mEnd = toLocalMidnight(asDate(monthEnd));
+    if (!Number.isFinite(totalHours) || totalHours <= 0 || !start || !end || !mStart || !mEnd || start > end) return 0;
+    if (!(start <= mEnd && end >= mStart)) return 0;
+    const dayMs = 1000 * 60 * 60 * 24;
+    const totalDays = Math.max(1, Math.round((end - start) / dayMs) + 1);
+    const effectiveStart = start > mStart ? start : mStart;
+    const effectiveEnd = end < mEnd ? end : mEnd;
+    const days = Math.round((effectiveEnd - effectiveStart) / dayMs) + 1;
     return (totalHours / totalDays) * days;
 };
 
@@ -62,7 +70,7 @@ const getItemMonthlyPlaytime = (item, monthStart, monthEnd, monthKey) => {
     return {total: local, tracked: 0, estimated: local, source: 'local'};
 };
 
-const buildTrends = (currentItems) => {
+export const buildTrends = (currentItems) => {
     const trends = {};
     const allMonths = new Set();
 
@@ -116,22 +124,25 @@ const buildTrends = (currentItems) => {
             const appId = getTrackedState(item);
             const state = appId == null ? null : stateByAppId.get(String(appId));
             const effectiveItem = item;
-            const startDate = asDate(getStartDate(effectiveItem));
-            const endDate = state ? getHistoryEndDate(effectiveItem, state) : ((item.status === 'passed' && item.passDate) ? asDate(item.passDate) : new Date());
+            const startDay = toLocalMidnight(asDate(getStartDate(effectiveItem)));
+            const endDay = toLocalMidnight(state ? getHistoryEndDate(effectiveItem, state) : ((item.status === 'passed' && item.passDate) ? asDate(item.passDate) : new Date()));
             const totalHours = state ? (state.initialTotalMinutes || 0) / 60 : item.playTime;
-            if (startDate && endDate && startDate <= endDate && totalHours > 0) {
-                let cursor = new Date(Date.UTC(startDate.getUTCFullYear(), startDate.getUTCMonth(), 1));
-                while (cursor <= endDate) {
-                    const monthStr = normalizeMonth(cursor);
-                    const monthEnd = new Date(Date.UTC(cursor.getUTCFullYear(), cursor.getUTCMonth() + 1, 0));
-                    const amount = calcAmortizedPlaytime(totalHours, startDate, endDate, cursor, monthEnd);
-                    if (monthStr && amount > 0) {
+            if (startDay && endDay && startDay <= endDay && totalHours > 0) {
+                let year = startDay.getFullYear();
+                let month = startDay.getMonth();
+                while (new Date(year, month, 1) <= endDay) {
+                    const monthStart = new Date(year, month, 1);
+                    const monthEnd = new Date(year, month + 1, 0);
+                    const monthStr = `${year}-${String(month + 1).padStart(2, '0')}`;
+                    const amount = calcAmortizedPlaytime(totalHours, startDay, endDay, monthStart, monthEnd);
+                    if (amount > 0) {
                         allMonths.add(monthStr);
                         if (!trends[monthStr]) trends[monthStr] = { ...DEFAULT_TREND };
                         // Steam monthly increments are added from the aggregate collection above.
                         trends[monthStr][playtimeKey] += amount;
                     }
-                    cursor = new Date(Date.UTC(cursor.getUTCFullYear(), cursor.getUTCMonth() + 1, 1));
+                    month += 1;
+                    if (month > 11) { month = 0; year += 1; }
                 }
             }
         }
@@ -284,13 +295,16 @@ export const renderMonthlyTrendsChart = (isFullscreen = false) => {
                         const month = tooltip.title?.[0];
                         if (!month) return null;
 
+                        const excludeHw = document.getElementById('exclude-hardware-checkbox')?.checked ?? false;
+                        const tooltipItems = excludeHw ? items.filter(i => i.type !== 'hardware') : items;
+
                         // Items purchased this month
-                        const purchaseItems = items
+                        const purchaseItems = tooltipItems
                             .filter(i => normalizeMonth(i.purchaseDate) === month && (isUnsoldPhysical(i) ? netCost(i) : (i.purchasePrice || 0)) > 0)
                             .map(i => ({ name: i.name, value: isUnsoldPhysical(i) ? netCost(i) : (i.purchasePrice || 0), type: 'purchase' }));
 
                         // Items sold this month
-                        const saleItems = items
+                        const saleItems = tooltipItems
                             .filter(i => normalizeMonth(i.sellDate) === month && (i.sellPrice || 0) > 0)
                             .map(i => ({ name: i.name, value: -(i.sellPrice || 0), type: 'sale' }));
 
@@ -301,8 +315,8 @@ export const renderMonthlyTrendsChart = (isFullscreen = false) => {
 
                         // Top 5 playtimes for this month (amortized) - combined games and dramas
                         const [y, m] = month.split('-').map(Number);
-                        const currentMonthStart = new Date(Date.UTC(y, m - 1, 1));
-                        const currentMonthEnd = new Date(Date.UTC(y, m, 0));
+                        const currentMonthStart = new Date(y, m - 1, 1);
+                        const currentMonthEnd = new Date(y, m, 0);
 
                         // Compute each item's breakdown ONCE — this block runs on
                         // every hover, and the two lists below are just views of it.
@@ -326,7 +340,7 @@ export const renderMonthlyTrendsChart = (isFullscreen = false) => {
                         let html = `<div class="font-bold text-base mb-2 border-b border-stone-200 pb-1">${month} 月报</div>`;
                         const initializedAt = asDate(steamPlaytimeTracking?.initializedAt);
                         if (initializedAt && normalizeMonth(initializedAt) === month) {
-                            html += `<div class="text-xs text-amber-600">追踪于 ${String(initializedAt.getUTCMonth() + 1).padStart(2, '0')}/${String(initializedAt.getUTCDate()).padStart(2, '0')} 开始；本月包含切换前估算</div>`;
+                            html += `<div class="text-xs text-amber-600">追踪于 ${String(initializedAt.getMonth() + 1).padStart(2, '0')}/${String(initializedAt.getDate()).padStart(2, '0')} 开始；本月包含切换前估算</div>`;
                         }
                         html += '<h4 class="font-semibold mt-2 mb-1">当月收支 Top 5</h4><ul class="text-sm">';
                         allCostItems.forEach(item => {
