@@ -1,7 +1,7 @@
 import { items } from '../core/state.js';
 import { PLATFORM_COLORS, TIME_TYPE_MAP, TIME_COLOR_MAP, TIME_LABEL_BY_TYPE } from '../config/constants.js';
 import { escapeHTML } from '../core/utils.js';
-import { createExternalTooltip, renderOrUpdateChart, setChartEmptyState } from './setup.js';
+import { createExternalTooltip, renderDistributionRanking, renderOrUpdateChart, setChartEmptyState } from './setup.js';
 
 export const renderTimeDistributionChart = () => {
     const rawData = {};
@@ -17,6 +17,17 @@ export const renderTimeDistributionChart = () => {
         ? `游戏时间分布饼图：${sortedEntries.map(([label]) => label).join('、')}`
         : '游戏时间分布饼图：暂无数据');
 
+    const totalHours = sortedEntries.reduce((sum, [_, v]) => sum + v, 0);
+    renderDistributionRanking({
+        centerValueId: 'dist-center-value-time',
+        rankListId: 'dist-rank-list-time',
+        entries: sortedEntries,
+        absTotal: totalHours,
+        totalText: `${totalHours.toFixed(1)}h`,
+        formatValue: (v) => `${v.toFixed(1)}h`,
+        getColor: (label) => PLATFORM_COLORS[TIME_COLOR_MAP[label]] || '#bfbfbf',
+    });
+
     // No `view` argument needed: the tooltip formatter reads `items` (a live
     // import from state.js) and `dataset.data`, never a captured local.
     renderOrUpdateChart('timeDistribution', el, {
@@ -26,14 +37,16 @@ export const renderTimeDistributionChart = () => {
             datasets: [{
                 data: sortedEntries.map(([_, v]) => v),
                 backgroundColor: sortedEntries.map(([l]) => PLATFORM_COLORS[TIME_COLOR_MAP[l]]),
-                hoverOffset: 4
+                borderColor: '#ffffff',
+                borderWidth: 2,
+                hoverOffset: 5
             }]
         },
         options: {
             rotation: 0,
             responsive: true,
             maintainAspectRatio: false,
-            cutout: '60%',
+            cutout: '66%',
             plugins: {
                 legend: { display: false },
                 tooltip: {
@@ -52,8 +65,8 @@ export const renderTimeDistributionChart = () => {
                             .sort((a, b) => (b.playTime || 0) - (a.playTime || 0))
                             .slice(0, 5);
 
-                        let html = `<div class="font-bold text-base mb-2 border-b border-stone-200 pb-1 flex justify-between"><span>${escapeHTML(label)}</span><span>${value.toFixed(1)}h (${percentage}%)</span></div>`;
-                        html += '<h4 class="font-semibold mt-2 mb-1">时长 Top 5</h4><ul class="text-sm">';
+                        let html = `<div class="tip-head"><span>${escapeHTML(label)}</span><span>${value.toFixed(1)}h (${percentage}%)</span></div>`;
+                        html += '<h4 class="tip-title">时长 Top 5</h4><ul class="text-sm">';
                         topItems.forEach(item => {
                             html += `<li class="flex justify-between my-1"><span>${escapeHTML((item.name || '').substring(0, 20))}</span><strong>${(item.playTime || 0).toFixed(1)}h</strong></li>`;
                         });

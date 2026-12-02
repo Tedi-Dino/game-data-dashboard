@@ -1,4 +1,5 @@
 import { setChart, getChart } from '../core/state.js';
+import { escapeHTML } from '../core/utils.js';
 
 // The Chart.js bundle is served from a CDN (see index.html). Every render entry
 // point must check this before dereferencing the `Chart` global, otherwise a CDN
@@ -11,13 +12,13 @@ export const setChartEmptyState = (emptyId, isEmpty) => {
     if (el) el.hidden = !isEmpty;
 };
 
-// Initialize Chart.js defaults
+// Initialize Chart.js defaults (Ant Design 5 / AntV BI styling)
 export const setupChartDefaults = () => {
     if (!isChartAvailable()) return;
 
-    Chart.defaults.color = '#52605a';
-    Chart.defaults.borderColor = 'rgba(38, 49, 45, 0.09)';
-    Chart.defaults.font.family = "'Inter', 'Noto Sans SC', system-ui, sans-serif";
+    Chart.defaults.color = 'rgba(0, 0, 0, 0.55)';
+    Chart.defaults.borderColor = '#f0f0f0';
+    Chart.defaults.font.family = "-apple-system, BlinkMacSystemFont, 'Segoe UI', 'Inter', 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', sans-serif";
     Chart.defaults.font.size = 11;
     Chart.defaults.plugins.legend.position = 'bottom';
     Chart.defaults.plugins.legend.labels.usePointStyle = true;
@@ -25,16 +26,16 @@ export const setupChartDefaults = () => {
     Chart.defaults.plugins.legend.labels.boxHeight = 8;
     Chart.defaults.plugins.legend.labels.padding = 10;
     Chart.defaults.plugins.tooltip.backgroundColor = '#ffffff';
-    Chart.defaults.plugins.tooltip.borderColor = '#e3e9e5';
-    Chart.defaults.plugins.tooltip.titleColor = '#26312d';
-    Chart.defaults.plugins.tooltip.bodyColor = '#3c4a44';
+    Chart.defaults.plugins.tooltip.borderColor = '#f0f0f0';
+    Chart.defaults.plugins.tooltip.titleColor = 'rgba(0, 0, 0, 0.88)';
+    Chart.defaults.plugins.tooltip.bodyColor = 'rgba(0, 0, 0, 0.65)';
     Chart.defaults.plugins.tooltip.borderWidth = 1;
     Chart.defaults.plugins.tooltip.padding = 10;
-    Chart.defaults.plugins.tooltip.titleFont = { weight: 'bold' };
+    Chart.defaults.plugins.tooltip.titleFont = { weight: '600' };
     Chart.defaults.plugins.tooltip.cornerRadius = 8;
 
-    // Global plug-in: misty cyan gradient indicating cost-performance direction
-    // on scatter/price-time charts (bottom-right = best value)
+    // Global plug-in: subtle Ant Design primary blue tint indicating cost-performance
+    // direction on scatter/price-time charts (bottom-right = best value)
     Chart.register({
         id: 'valueDirectionGradient',
         beforeDraw(chart) {
@@ -42,8 +43,8 @@ export const setupChartDefaults = () => {
             const { ctx, chartArea } = chart;
             if (!chartArea || chartArea.width <= 0 || chartArea.height <= 0) return;
             const g = ctx.createLinearGradient(chartArea.left, chartArea.top, chartArea.right, chartArea.bottom);
-            g.addColorStop(0, 'rgba(106, 184, 238, 0)');
-            g.addColorStop(1, 'rgba(106, 184, 238, 0.10)');
+            g.addColorStop(0, 'rgba(22, 119, 255, 0)');
+            g.addColorStop(1, 'rgba(22, 119, 255, 0.08)');
             ctx.save();
             ctx.fillStyle = g;
             ctx.fillRect(chartArea.left, chartArea.top, chartArea.width, chartArea.height);
@@ -68,8 +69,9 @@ export const createExternalTooltip = (formatter) => {
         if (!tooltipEl) {
             tooltipEl = document.createElement('div');
             tooltipEl.id = tipId;
-            tooltipEl.className = 'chart-tooltip fixed bg-white text-stone-800 text-sm rounded-lg p-3 pointer-events-none w-72';
-            tooltipEl.style.boxShadow = '0 16px 40px rgba(41, 37, 36, 0.16)';
+            tooltipEl.className = 'chart-tooltip fixed bg-white text-sm rounded-lg p-3 pointer-events-none w-72';
+            tooltipEl.style.border = '1px solid #f0f0f0';
+            tooltipEl.style.boxShadow = '0 6px 16px 0 rgba(0, 0, 0, 0.08), 0 3px 6px -4px rgba(0, 0, 0, 0.12), 0 9px 28px 8px rgba(0, 0, 0, 0.05)';
             tooltipEl.style.maxWidth = 'calc(100vw - 1rem)';
             tooltipEl.style.opacity = '0';
             tooltipEl.style.transition = 'opacity 100ms ease';
@@ -148,13 +150,13 @@ export const createExternalTooltip = (formatter) => {
  */
 export const renderOrUpdateChart = (key, el, config, view = undefined) => {
     const existing = getChart(key);
-    if (existing && existing.canvas === el && existing.config.type === config.type) {
+    const sameIndexAxis = (existing?.config?.options?.indexAxis || 'x') === (config?.options?.indexAxis || 'x');
+    if (existing && existing.canvas === el && existing.config.type === config.type && sameIndexAxis) {
         existing.data.labels = config.data.labels;
         syncDatasets(existing.data, config.data.datasets || []);
-        // Options are refreshed too: some are derived from UI controls rather
-        // than item data (e.g. the y-axis title follows the physical-cost mode),
-        // so leaving them at their construction-time values would be wrong.
-        if (config.options) mergeInto(existing.options, config.options);
+        // Replace options cleanly via Chart.js's setter instead of mutating nested
+        // descriptors in place so stale axis/resolver state never triggers recursion.
+        if (config.options) existing.options = config.options;
         existing.$view = view;
         existing.update();
         return existing;
@@ -189,29 +191,59 @@ const syncDatasets = (target, next) => {
     }
 };
 
-/**
- * Deep-assign plain-object values from `source` into `target`.
- *
- * Only descends into plain objects; arrays and callbacks (e.g. `ticks.callback`)
- * are replaced wholesale, which is what we want for scriptable Chart.js options.
- */
-const mergeInto = (target, source) => {
-    if (!target || typeof target !== 'object') return source;
-    for (const key of Object.keys(source)) {
-        const value = source[key];
-        const current = target[key];
-        const canDescend =
-            value && typeof value === 'object' && !Array.isArray(value) && typeof value !== 'function' &&
-            current && typeof current === 'object' && !Array.isArray(current) && typeof current !== 'function';
-        target[key] = canDescend ? mergeInto(current, value) : value;
-    }
-    return target;
-};
-
 // Destroy a single chart and remove its tooltip element from document.body
 export const destroyChartWithTooltip = (chart) => {
     if (!chart) return;
     const tipEl = document.getElementById(`chartjs-tooltip-${chart.id}`);
     if (tipEl) tipEl.remove();
     chart.destroy();
+};
+
+/**
+ * Populate the centered doughnut total and ranked horizontal progress list
+ * beside a distribution doughnut chart. Safe no-op when DOM nodes are absent.
+ */
+export const renderDistributionRanking = ({
+    centerValueId,
+    rankListId,
+    entries,
+    absTotal,
+    totalText,
+    formatValue,
+    getColor,
+}) => {
+    const centerEl = centerValueId ? document.getElementById(centerValueId) : null;
+    if (centerEl) {
+        centerEl.textContent = totalText;
+        if (centerEl.parentElement) {
+            centerEl.parentElement.hidden = !entries || entries.length === 0;
+        }
+    }
+
+    const listEl = rankListId ? document.getElementById(rankListId) : null;
+    if (!listEl) return;
+
+    if (!entries || entries.length === 0) {
+        listEl.innerHTML = '<div class="dist-rank-empty">暂无数据</div>';
+        return;
+    }
+
+    const top = entries.slice(0, 7);
+    const maxMag = Math.max(...top.map(([, v]) => Math.abs(v)), 1);
+    const denom = absTotal || 1;
+
+    listEl.innerHTML = top.map(([label, val]) => {
+        const pct = ((Math.abs(val) / denom) * 100).toFixed(1);
+        const barW = Math.max(4, Math.round((Math.abs(val) / maxMag) * 100));
+        const color = getColor(label);
+        return `
+            <div class="dist-rank-item">
+                <div class="dist-rank-head">
+                    <span class="dist-rank-name"><span class="dist-rank-dot" style="background:${color}"></span>${escapeHTML(label)}</span>
+                    <span class="dist-rank-val">${escapeHTML(formatValue(val))} <em>(${pct}%)</em></span>
+                </div>
+                <div class="dist-rank-track"><div class="dist-rank-fill" style="width:${barW}%;background:${color}"></div></div>
+            </div>
+        `;
+    }).join('');
 };

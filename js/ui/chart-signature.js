@@ -21,6 +21,13 @@ export const CHART_FIELDS = {
     ],
     // genre: playTime drives the sector size itself.
     genre: ['sort', 'type', 'playTime', 'name', 'rating'],
+    // annual: yearly spend and completion/playtime aggregation.
+    annual: [
+        'purchasePrice', 'sellPrice', 'type', 'status',
+        'purchaseDate', 'startDate', 'sellDate', 'passDate', 'playTime',
+    ],
+    // insights: rating histogram and platform cost-per-hour.
+    insights: ['type', 'from', 'rating', 'playTime', 'purchasePrice', 'sellPrice', 'sellDate', 'name'],
 };
 
 // Fields folded into the full dashboard hash. It is a superset of what the

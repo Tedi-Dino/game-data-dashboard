@@ -3,9 +3,9 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <meta name="theme-color" content="#f4f6f4">
+    <meta name="theme-color" content="#f5f5f5">
     <meta name="description" content="影音游戏仪表盘：统计游戏与剧集的消费、游玩时长和收藏进度。">
-    <title>🎬 影音游戏仪表盘</title>
+    <title>影音游戏仪表盘</title>
 
     <!-- Preconnect to external CDN domains -->
     <link rel="preconnect" href="https://cdn.tailwindcss.com" crossorigin>
@@ -15,8 +15,7 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 
-    <!-- Google Fonts: load via link instead of CSS @import for earlier discovery -->
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+SC:wght@400;500;600;700&family=Noto+Serif+SC:wght@400;600;700&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+SC:wght@400;500;600;700&display=swap" rel="stylesheet">
 
     <script>
 // CDN resource failure handler — shows visible warning
@@ -27,7 +26,7 @@ window.cdnLoadError = function(name) {
     var bar = document.getElementById("cdn-error-bar") || (function() {
       var el = document.createElement("div");
       el.id = "cdn-error-bar";
-      el.style.cssText = "position:fixed;top:0;left:0;right:0;background:#fef2f2;color:#dc2626;text-align:center;padding:6px;z-index:9999;font-size:13px;border-bottom:2px solid #fca5a5;display:none;";
+      el.style.cssText = "position:fixed;top:0;left:0;right:0;background:#fff2f0;color:#cf1322;text-align:center;padding:6px;z-index:9999;font-size:13px;border-bottom:1px solid #ffccc7;display:none;";
       document.body.prepend(el);
       return el;
     })();
@@ -37,237 +36,342 @@ window.cdnLoadError = function(name) {
   });
 };
 </script>
-<script src="https://cdn.tailwindcss.com" onerror="cdnLoadError('Tailwind CSS')"></script>
+    <script src="https://cdn.tailwindcss.com" onerror="cdnLoadError('Tailwind CSS')"></script>
     <script defer src="https://cdn.jsdelivr.net/npm/chart.js@4.4.2/dist/chart.umd.min.js" onerror="cdnLoadError('Chart.js')" integrity="sha384-e6cc9LaIG7xZ3XD5B+jtr1NhTWPQGQdRCh6xiZ+ZFUtWCpg4ycv3Sh+SkZoopvUY" crossorigin="anonymous"></script>
     <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" onerror="cdnLoadError('Font Awesome')" rel="stylesheet" integrity="sha384-t1nt8BQoYMLFN5p42tRAtuAAFQaCQODekUVeKKZrEnEyp4H2R0RHFz0KWpmj7i8g" crossorigin="anonymous">
     <link href="css/style.css" rel="stylesheet">
 </head>
-<body class="h-full flex flex-col p-4 skeleton-loading">
-    <!-- Skip Navigation -->
+<body class="skeleton-loading">
     <a href="#main-content" class="skip-link">跳转到主内容</a>
 
     <noscript>
         <div class="app-status is-visible" role="alert">本页面需要启用 JavaScript 才能加载数据。</div>
     </noscript>
 
-    <!-- Main App Container -->
-    <div id="app-container" class="max-w-screen-2xl mx-auto flex flex-col flex-grow w-full min-h-0">
-        <!-- Header -->
-        <header class="app-header mb-4 flex-shrink-0">
-            <div class="header-title text-center lg:text-left min-w-0">
-                <h1 class="text-2xl sm:text-3xl font-bold text-stone-900">🎬 影音游戏仪表盘</h1>
-                <p id="dashboard-subtitle" class="text-sm sm:text-base text-stone-500 mt-1">量化您的影音爱好：游戏与剧集的时间投入分析</p>
+    <!-- Header -->
+    <header class="app-header">
+        <div class="header-left">
+            <div class="brand-mark" aria-hidden="true">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/></svg>
             </div>
-            <div class="header-actions">
-                <input type="file" id="csv-import-input" class="hidden" accept=".csv" aria-label="选择要导入的 CSV 文件">
+            <div class="header-title-group">
+                <h1 class="brand-title">影音游戏仪表盘</h1>
+                <span id="header-record-count" class="ant-tag ant-tag-neutral">加载中</span>
+                <p id="dashboard-subtitle">游戏与剧集时间消费分析</p>
+            </div>
+        </div>
 
-                <div class="icon-cluster flex items-center gap-2">
-                    <div id="auth-controls" class="flex items-center gap-2">
-                        <button type="button" id="login-btn" title="管理员登录" aria-label="管理员登录" class="icon-btn">
-                            <i class="fab fa-google" aria-hidden="true"></i>
-                        </button>
-                        <div id="user-info" class="hidden items-center gap-2">
-                            <img id="user-avatar" class="w-10 h-10 rounded-full" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Crect width='40' height='40' rx='20' fill='%23d6d3d1'/%3E%3C/svg%3E" alt="用户头像">
-                            <span id="user-role" class="role-badge" hidden></span>
-                            <button type="button" id="logout-btn" title="登出" aria-label="登出" class="icon-btn">
-                                <i class="fas fa-sign-out-alt" aria-hidden="true"></i>
-                            </button>
-                        </div>
-                    </div>
-                    <a href="https://steamcommunity.com/profiles/76561199530798696/" target="_blank" rel="noopener noreferrer" title="Steam Profile" aria-label="Steam 个人资料" class="icon-btn">
-                        <i class="fab fa-steam" aria-hidden="true"></i>
-                    </a>
-                    <button type="button" id="steam-sync-btn" title="同步 Steam 游戏数据" aria-label="同步 Steam 游戏数据" class="icon-btn hidden">
-                        <i class="fas fa-sync-alt" aria-hidden="true"></i>
+        <div class="header-center">
+            <div class="ant-segmented" role="group" aria-label="视图切屏">
+                <button type="button" class="ant-segmented-item is-active" data-screen-btn="0" aria-pressed="true">01 概览要点</button>
+                <button type="button" class="ant-segmented-item" data-screen-btn="1" aria-pressed="false">02 深度图表</button>
+            </div>
+        </div>
+
+        <div class="header-actions">
+            <input type="file" id="csv-import-input" class="hidden" accept=".csv" aria-label="选择要导入的 CSV 文件">
+            <div class="icon-cluster">
+                <div id="auth-controls" class="flex items-center gap-1.5">
+                    <button type="button" id="login-btn" title="管理员登录" aria-label="管理员登录" class="icon-btn">
+                        <i class="fab fa-google" aria-hidden="true"></i>
                     </button>
-                    <a href="https://github.com/Tedi-Dino/game-data-dashboard" target="_blank" rel="noopener noreferrer" title="GitHub Repository" aria-label="GitHub 仓库" class="icon-btn">
-                        <i class="fab fa-github" aria-hidden="true"></i>
-                    </a>
-                </div>
-                <div class="header-divider hidden sm:block w-px h-6 bg-stone-300" aria-hidden="true"></div>
-                <div class="quick-actions">
-                    <button type="button" id="on-this-day-btn" class="btn btn-accent whitespace-nowrap"><i class="fas fa-lightbulb" aria-hidden="true"></i> 那年今日</button>
-                    <button type="button" id="play-next-btn" class="btn btn-accent-soft whitespace-nowrap"><i class="fas fa-forward" aria-hidden="true"></i> 接下来</button>
-                    <button type="button" id="view-all-btn" class="btn btn-primary whitespace-nowrap"><i class="fas fa-table" aria-hidden="true"></i> 查看数据详情</button>
-                </div>
-            </div>
-        </header>
-
-        <div id="app-status" class="app-status" role="status" aria-live="polite"></div>
-
-        <!-- Main Content -->
-        <main id="main-content" class="dashboard-grid pb-24 xl:pb-2 flex-grow" tabindex="-1">
-            <!-- KPI: 消费总览 -->
-            <section id="kpi-card-1" class="card kpi-card p-4 card-animation md:col-span-2 xl:col-span-1 xl:row-start-1" aria-labelledby="kpi-cost-heading">
-                <h2 id="kpi-cost-heading" class="kpi-card-title">💰 消费总览</h2>
-                <div class="kpi-metrics flex-grow">
-                    <div class="kpi-metric kpi-main" data-kpi-filter="all" role="button" tabindex="0" aria-label="查看全部消费记录">
-                        <p class="kpi-label">实际总支出</p>
-                        <p class="text-2xl font-bold kpi-primary"><span class="kpi-currency">¥</span><span class="kpi-number" id="total-actual-cost">加载中...</span></p>
-                    </div>
-                    <div class="kpi-subgrid">
-                        <div class="relative group kpi-metric" data-kpi-filter="games" role="button" tabindex="0" aria-label="查看游戏总消费对应的游戏记录">
-                            <p class="kpi-label">游戏总消费</p>
-                            <div class="flex items-center">
-                                <p class="text-xl font-semibold kpi-secondary"><span class="kpi-currency">¥</span><span class="kpi-number" id="game-actual-cost">-</span></p>
-                                <span class="kpi-caret" aria-hidden="true">&gt;</span>
-                            </div>
-                            <div id="game-cost-tooltip" class="kpi-tooltip kpi-tooltip-above w-72 text-sm rounded-lg p-3"></div>
-                        </div>
-                        <div class="kpi-metric" data-kpi-filter="hardware" role="button" tabindex="0" aria-label="查看硬件设备记录">
-                            <p class="kpi-label">硬件总投入</p>
-                            <p class="text-xl font-semibold kpi-secondary"><span class="kpi-currency">¥</span><span class="kpi-number" id="hardware-actual-cost">-</span></p>
-                        </div>
-                        <div class="relative group kpi-metric" data-kpi-filter="unfinishedGames" role="button" tabindex="0" aria-label="查看未通关游戏记录">
-                            <p class="kpi-label">未通关游戏价值</p>
-                            <div class="flex items-center">
-                                <p class="text-xl font-semibold kpi-secondary"><span class="kpi-currency">¥</span><span class="kpi-number" id="unfinished-games-cost">-</span></p>
-                                <span class="kpi-caret" aria-hidden="true">&gt;</span>
-                            </div>
-                            <div id="unfinished-cost-tooltip" class="kpi-tooltip kpi-tooltip-above w-80 text-sm rounded-lg p-3"></div>
-                        </div>
-                    </div>
-                </div>
-            </section>
-
-            <!-- KPI: 游戏时长总览 -->
-            <section id="kpi-card-2" class="card kpi-card p-4 card-animation md:col-span-2 xl:col-span-1 xl:row-start-2" aria-labelledby="kpi-games-heading">
-                <h2 id="kpi-games-heading" class="kpi-card-title">🎮 游戏时长总览</h2>
-                <div class="kpi-metrics kpi-metrics-2 flex-grow">
-                    <div class="relative group kpi-metric" data-kpi-filter="games" role="button" tabindex="0" aria-label="查看全部游戏记录">
-                        <p class="kpi-label">全成就 / 通关 / 全部游戏</p>
-                        <div class="flex items-center">
-                            <p class="text-2xl font-bold kpi-primary"><span class="kpi-number" id="total-games">-</span> <span class="kpi-unit">款</span></p>
-                            <span class="kpi-caret" aria-hidden="true">&gt;</span>
-                        </div>
-                        <div id="total-games-tooltip" class="kpi-tooltip kpi-tooltip-above w-[34rem] text-sm rounded-lg p-3"></div>
-                    </div>
-                    <div class="relative group kpi-metric" data-kpi-filter="playedGames" role="button" tabindex="0" aria-label="查看有时长的游戏记录">
-                        <p class="kpi-label">总计游玩</p>
-                        <div class="flex items-center">
-                            <p class="text-xl font-semibold kpi-secondary"><span class="kpi-number" id="total-playtime">-</span> <span class="kpi-unit">小时</span></p>
-                            <span class="kpi-caret" aria-hidden="true">&gt;</span>
-                        </div>
-                        <div id="playtime-tooltip" class="kpi-tooltip kpi-tooltip-above w-72 text-sm rounded-lg p-3"></div>
-                    </div>
-                    <div class="kpi-metric" data-kpi-filter="games" role="button" tabindex="0" aria-label="查看全部游戏记录">
-                        <p class="kpi-label">平均游戏时长</p>
-                        <p class="text-xl font-semibold kpi-secondary"><span class="kpi-number" id="avg-playtime">-</span> <span class="kpi-unit">小时/款</span></p>
-                    </div>
-                    <div class="relative group kpi-metric" data-kpi-filter="paidGames" role="button" tabindex="0" aria-label="查看付费游戏记录">
-                        <p class="kpi-label">单位时间价格</p>
-                        <div class="flex items-center">
-                            <p class="text-xl font-bold kpi-secondary"><span class="kpi-currency">¥</span><span class="kpi-number" id="cost-per-hour">-</span> <span id="cost-per-hour-unit" class="kpi-unit">/h</span></p>
-                            <span class="kpi-caret" aria-hidden="true">&gt;</span>
-                        </div>
-                        <div id="cph-tooltip" class="kpi-tooltip kpi-tooltip-above w-80 text-sm rounded-lg p-3"></div>
-                    </div>
-                </div>
-            </section>
-
-            <!-- KPI: 剧集时长总览 -->
-            <section id="kpi-card-3" class="card kpi-card p-4 card-animation md:col-span-2 xl:col-span-1 xl:row-start-2" aria-labelledby="kpi-dramas-heading">
-                <h2 id="kpi-dramas-heading" class="kpi-card-title">📺 剧集时长总览</h2>
-                <div class="kpi-metrics kpi-metrics-3 flex-grow">
-                    <div class="relative group kpi-metric kpi-main" data-kpi-filter="dramas" role="button" tabindex="0" aria-label="查看剧集记录">
-                        <p class="kpi-label">追剧数量</p>
-                        <div class="flex items-center">
-                            <p class="text-2xl font-bold kpi-primary"><span class="kpi-number" id="total-dramas">-</span> <span class="kpi-unit">部</span></p>
-                            <span class="kpi-caret" aria-hidden="true">&gt;</span>
-                        </div>
-                        <div id="total-dramas-tooltip" class="kpi-tooltip kpi-tooltip-above w-72 text-sm rounded-lg p-3"></div>
-                    </div>
-                    <div class="relative group kpi-metric" data-kpi-filter="watchedDramas" role="button" tabindex="0" aria-label="查看有观看时长的剧集">
-                        <p class="kpi-label">总计观剧</p>
-                        <div class="flex items-center">
-                            <p class="text-xl font-semibold kpi-secondary"><span class="kpi-number" id="total-drama-time">-</span> <span class="kpi-unit">小时</span></p>
-                            <span class="kpi-caret" aria-hidden="true">&gt;</span>
-                        </div>
-                        <div id="drama-time-tooltip" class="kpi-tooltip kpi-tooltip-above w-72 text-sm rounded-lg p-3"></div>
-                    </div>
-                    <div class="kpi-metric" data-kpi-filter="dramas" role="button" tabindex="0" aria-label="查看剧集记录">
-                        <p class="kpi-label">平均观剧时长</p>
-                        <p class="text-xl font-semibold kpi-secondary"><span class="kpi-number" id="avg-drama-time">-</span> <span class="kpi-unit">小时/部</span></p>
-                    </div>
-                </div>
-            </section>
-
-            <!-- Chart: Monthly Trends -->
-            <section id="chart-card-3" class="card chart-card chart-card-main p-4 card-animation md:col-span-6 md:row-start-4 xl:col-span-4 xl:col-start-3 xl:row-start-2" aria-labelledby="monthly-heading">
-                <div class="flex justify-between items-center gap-4 mb-2 flex-wrap">
-                    <h2 id="monthly-heading" class="chart-card-title">🗓️ 月度消费与时间统计</h2>
-                    <div class="flex items-center space-x-4">
-                        <div class="flex items-center space-x-2">
-                            <input type="checkbox" id="exclude-hardware-checkbox" class="form-checkbox">
-                            <label for="exclude-hardware-checkbox" class="text-sm font-medium text-stone-600 whitespace-nowrap">不计硬件</label>
-                        </div>
-                        <button type="button" id="monthly-chart-fullscreen-btn" class="icon-btn icon-btn-sm xl:hidden" title="全屏查看" aria-label="全屏查看月度趋势图">
-                            <i class="fas fa-expand-alt" aria-hidden="true"></i>
+                    <div id="user-info" class="hidden items-center gap-1.5">
+                        <img id="user-avatar" class="user-avatar" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Crect width='40' height='40' rx='20' fill='%23d9d9d9'/%3E%3C/svg%3E" alt="用户头像">
+                        <span id="user-role" class="role-badge" hidden></span>
+                        <button type="button" id="logout-btn" title="登出" aria-label="登出" class="icon-btn">
+                            <i class="fas fa-sign-out-alt" aria-hidden="true"></i>
                         </button>
                     </div>
                 </div>
-                <div class="flex-grow relative chart-body">
-                    <canvas id="monthly-trends-chart" role="img" aria-label="月度消费与时间统计图">月度消费与时间统计图</canvas>
-                    <p id="monthly-trends-empty" class="chart-empty" hidden>所选时间内暂无记录</p>
+                <a href="https://steamcommunity.com/profiles/76561199530798696/" target="_blank" rel="noopener noreferrer" title="Steam Profile" aria-label="Steam 个人资料" class="icon-btn">
+                    <i class="fab fa-steam" aria-hidden="true"></i>
+                </a>
+                <button type="button" id="steam-sync-btn" title="同步 Steam 游戏数据" aria-label="同步 Steam 游戏数据" class="icon-btn hidden">
+                    <i class="fas fa-sync-alt" aria-hidden="true"></i>
+                </button>
+                <a href="https://github.com/Tedi-Dino/game-data-dashboard" target="_blank" rel="noopener noreferrer" title="GitHub Repository" aria-label="GitHub 仓库" class="icon-btn">
+                    <i class="fab fa-github" aria-hidden="true"></i>
+                </a>
+            </div>
+            <div class="header-divider" aria-hidden="true"></div>
+            <div class="quick-actions">
+                <button type="button" id="on-this-day-btn" class="btn btn-accent whitespace-nowrap"><i class="fas fa-history" aria-hidden="true"></i> 那年今日</button>
+                <button type="button" id="play-next-btn" class="btn btn-accent-soft whitespace-nowrap"><i class="fas fa-forward" aria-hidden="true"></i> 接下来</button>
+                <button type="button" id="view-all-btn" class="btn btn-primary whitespace-nowrap"><i class="fas fa-table" aria-hidden="true"></i> 查看数据详情</button>
+            </div>
+        </div>
+    </header>
+
+    <div id="app-status" class="app-status" role="status" aria-live="polite"></div>
+
+    <!-- Desktop Right Page Rail -->
+    <aside class="page-rail" aria-label="整屏分页指示器">
+        <button type="button" class="page-dot is-active" data-page-dot="0" title="第 1 屏：概览要点" aria-label="第 1 屏：概览要点" aria-current="page"></button>
+        <button type="button" class="page-dot" data-page-dot="1" title="第 2 屏：深度图表" aria-label="第 2 屏：深度图表" aria-current="false"></button>
+    </aside>
+
+    <!-- Main Two-Screen Viewport -->
+    <main id="main-content" class="screens-viewport" tabindex="-1">
+        <div id="screens-track" class="screens-track">
+            <!-- SCREEN 1: Executive Overview -->
+            <section id="screen-1" class="screen-page" aria-label="第一屏：概览要点">
+                <div class="kpi-row">
+                    <!-- KPI 1: 消费总览 -->
+                    <section id="kpi-card-1" class="card" aria-labelledby="kpi-cost-heading">
+                        <div class="card-head">
+                            <h2 id="kpi-cost-heading" class="card-title"><span class="card-title-dot"></span>消费总览</h2>
+                        </div>
+                        <div class="card-body">
+                            <div class="kpi-metric kpi-main" data-kpi-filter="all" role="button" tabindex="0" aria-label="查看全部消费记录">
+                                <p class="kpi-label">实际总支出</p>
+                                <p class="kpi-hero-val kpi-primary"><span class="kpi-currency">¥</span><span class="kpi-number" id="total-actual-cost">加载中...</span></p>
+                            </div>
+                            <div class="kpi-subgrid">
+                                <div class="relative group kpi-metric kpi-sub-cell" data-kpi-filter="games" role="button" tabindex="0" aria-label="查看游戏总消费对应的游戏记录">
+                                    <p class="kpi-label">游戏总消费<span class="kpi-caret" aria-hidden="true">&gt;</span></p>
+                                    <p class="kpi-sub-val kpi-secondary"><span class="kpi-currency">¥</span><span class="kpi-number" id="game-actual-cost">-</span></p>
+                                    <div id="game-cost-tooltip" class="kpi-tooltip"></div>
+                                </div>
+                                <div class="kpi-metric kpi-sub-cell" data-kpi-filter="hardware" role="button" tabindex="0" aria-label="查看硬件设备记录">
+                                    <p class="kpi-label">硬件总投入</p>
+                                    <p class="kpi-sub-val kpi-secondary"><span class="kpi-currency">¥</span><span class="kpi-number" id="hardware-actual-cost">-</span></p>
+                                </div>
+                                <div class="relative group kpi-metric kpi-sub-cell" data-kpi-filter="unfinishedGames" role="button" tabindex="0" aria-label="查看未通关游戏记录">
+                                    <p class="kpi-label">未通关价值<span class="kpi-caret" aria-hidden="true">&gt;</span></p>
+                                    <p class="kpi-sub-val kpi-secondary"><span class="kpi-currency">¥</span><span class="kpi-number" id="unfinished-games-cost">-</span></p>
+                                    <div id="unfinished-cost-tooltip" class="kpi-tooltip"></div>
+                                </div>
+                            </div>
+                        </div>
+                    </section>
+
+                    <!-- KPI 2: 游戏进度与时长 -->
+                    <section id="kpi-card-2" class="card" aria-labelledby="kpi-games-heading">
+                        <div class="card-head">
+                            <h2 id="kpi-games-heading" class="card-title"><span class="card-title-dot" style="background:#13c2c2;"></span>游戏进度与时长</h2>
+                        </div>
+                        <div class="card-body">
+                            <div class="relative group kpi-metric kpi-main" data-kpi-filter="games" role="button" tabindex="0" aria-label="查看全部游戏记录">
+                                <p class="kpi-label">全成就 / 通关 / 全部<span class="kpi-caret" aria-hidden="true">&gt;</span></p>
+                                <p class="kpi-hero-val kpi-primary"><span class="kpi-number" id="total-games">-</span> <span class="kpi-unit">款</span></p>
+                                <div id="total-games-tooltip" class="kpi-tooltip" style="width:min(34rem, calc(100vw - 1.5rem));"></div>
+                            </div>
+                            <div class="kpi-subgrid">
+                                <div class="relative group kpi-metric kpi-sub-cell" data-kpi-filter="playedGames" role="button" tabindex="0" aria-label="查看有时长的游戏记录">
+                                    <p class="kpi-label">总计游玩<span class="kpi-caret" aria-hidden="true">&gt;</span></p>
+                                    <p class="kpi-sub-val kpi-secondary"><span class="kpi-number" id="total-playtime">-</span> <span class="kpi-unit">h</span></p>
+                                    <div id="playtime-tooltip" class="kpi-tooltip"></div>
+                                </div>
+                                <div class="kpi-metric kpi-sub-cell" data-kpi-filter="games" role="button" tabindex="0" aria-label="查看全部游戏记录">
+                                    <p class="kpi-label">平均时长</p>
+                                    <p class="kpi-sub-val kpi-secondary"><span class="kpi-number" id="avg-playtime">-</span> <span class="kpi-unit">h</span></p>
+                                </div>
+                                <div class="relative group kpi-metric kpi-sub-cell" data-kpi-filter="paidGames" role="button" tabindex="0" aria-label="查看付费游戏记录">
+                                    <p class="kpi-label">单位成本<span class="kpi-caret" aria-hidden="true">&gt;</span></p>
+                                    <p class="kpi-sub-val kpi-secondary"><span class="kpi-currency">¥</span><span class="kpi-number" id="cost-per-hour">-</span><span id="cost-per-hour-unit" class="kpi-unit">/h</span></p>
+                                    <div id="cph-tooltip" class="kpi-tooltip"></div>
+                                </div>
+                            </div>
+                        </div>
+                    </section>
+
+                    <!-- KPI 3: 剧集与通关率 -->
+                    <section id="kpi-card-3" class="card" aria-labelledby="kpi-dramas-heading">
+                        <div class="card-head">
+                            <h2 id="kpi-dramas-heading" class="card-title"><span class="card-title-dot" style="background:#722ed1;"></span>剧集与通关率</h2>
+                        </div>
+                        <div class="card-body">
+                            <div class="relative group kpi-metric kpi-main" data-kpi-filter="dramas" role="button" tabindex="0" aria-label="查看剧集记录">
+                                <p class="kpi-label">追剧数量<span class="kpi-caret" aria-hidden="true">&gt;</span></p>
+                                <p class="kpi-hero-val kpi-primary"><span class="kpi-number" id="total-dramas">-</span> <span class="kpi-unit">部</span></p>
+                                <div id="total-dramas-tooltip" class="kpi-tooltip"></div>
+                            </div>
+                            <div class="kpi-subgrid">
+                                <div class="relative group kpi-metric kpi-sub-cell" data-kpi-filter="watchedDramas" role="button" tabindex="0" aria-label="查看有观看时长的剧集">
+                                    <p class="kpi-label">总计观剧<span class="kpi-caret" aria-hidden="true">&gt;</span></p>
+                                    <p class="kpi-sub-val kpi-secondary"><span class="kpi-number" id="total-drama-time">-</span> <span class="kpi-unit">h</span></p>
+                                    <div id="drama-time-tooltip" class="kpi-tooltip"></div>
+                                </div>
+                                <div class="kpi-metric kpi-sub-cell" data-kpi-filter="dramas" role="button" tabindex="0" aria-label="查看剧集记录">
+                                    <p class="kpi-label">平均观剧</p>
+                                    <p class="kpi-sub-val kpi-secondary"><span class="kpi-number" id="avg-drama-time">-</span> <span class="kpi-unit">h</span></p>
+                                </div>
+                                <div id="kpi-completion-cell" class="kpi-metric kpi-sub-cell" role="button" tabindex="0" aria-label="查看已通关游戏记录">
+                                    <p class="kpi-label">游戏通关率<span class="kpi-caret" aria-hidden="true">&gt;</span></p>
+                                    <p class="kpi-sub-val kpi-secondary"><span class="kpi-number" id="kpi-completion-rate">-</span></p>
+                                    <div class="progress-wrap" aria-hidden="true">
+                                        <div class="progress-track"><div id="kpi-completion-bar" class="progress-fill"></div></div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </section>
+                </div>
+
+                <!-- Screen 1 Bottom Row: Monthly Chart + Highlights -->
+                <div class="screen1-main">
+                    <section id="chart-card-3" class="card chart-card" aria-labelledby="monthly-heading">
+                        <div class="card-head">
+                            <h2 id="monthly-heading" class="card-title">月度消费与时间统计</h2>
+                            <div class="card-extra">
+                                <label class="ant-switch-wrap">
+                                    <input type="checkbox" id="exclude-hardware-checkbox" class="ant-switch-input">
+                                    <span>不计硬件</span>
+                                </label>
+                                <div class="ant-segmented ant-segmented-sm" role="group" aria-label="月度趋势时间范围">
+                                    <button type="button" class="ant-segmented-item" data-monthly-range="12m" aria-pressed="false">近 12 月</button>
+                                    <button type="button" class="ant-segmented-item" data-monthly-range="24m" aria-pressed="false">近 2 年</button>
+                                    <button type="button" class="ant-segmented-item is-active" data-monthly-range="all" aria-pressed="true">全部</button>
+                                </div>
+                                <button type="button" id="monthly-chart-fullscreen-btn" class="icon-btn icon-btn-sm xl:hidden" title="全屏查看" aria-label="全屏查看月度趋势图">
+                                    <i class="fas fa-expand-alt" aria-hidden="true"></i>
+                                </button>
+                            </div>
+                        </div>
+                        <div class="card-body">
+                            <div class="chart-body">
+                                <canvas id="monthly-trends-chart" role="img" aria-label="月度消费与时间统计图">月度消费与时间统计图</canvas>
+                                <p id="monthly-trends-empty" class="chart-empty" hidden>所选时间内暂无记录</p>
+                            </div>
+                        </div>
+                    </section>
+
+                    <section id="highlights-card" class="card" aria-labelledby="highlights-heading">
+                        <div class="card-head">
+                            <h2 id="highlights-heading" class="card-title">当前动态与状态分布</h2>
+                            <div class="ant-segmented ant-segmented-sm" role="group" aria-label="动态列表分类">
+                                <button type="button" class="ant-segmented-item is-active" data-highlight-tab="playing" aria-pressed="true">进行中</button>
+                                <button type="button" class="ant-segmented-item" data-highlight-tab="highRated" aria-pressed="false">高分</button>
+                                <button type="button" class="ant-segmented-item" data-highlight-tab="backlog" aria-pressed="false">待玩</button>
+                            </div>
+                        </div>
+                        <div class="card-body">
+                            <div id="status-distribution-bar" class="status-bar-track"></div>
+                            <div id="status-legend" class="status-legend"></div>
+                            <div id="highlights-list" class="highlights-scroll" data-allow-scroll></div>
+                        </div>
+                    </section>
                 </div>
             </section>
 
-            <!-- Chart: Price-Time Scatter -->
-            <section id="chart-card-2" class="card chart-card chart-card-side p-4 card-animation md:col-span-6 md:row-start-3 xl:col-span-2 xl:col-start-5 xl:row-start-1" aria-labelledby="scatter-heading">
-                <div class="flex justify-between items-center gap-2 mb-2 flex-wrap">
-                    <h2 id="scatter-heading" class="chart-card-title">📈 价格-时间分布</h2>
-                    <div class="flex items-center space-x-1">
-                        <label for="physical-cost-mode-select" class="sr-only">实体卡带花费口径</label>
-                        <select id="physical-cost-mode-select" class="form-select text-xs py-1 pl-2 pr-7">
-                            <option value="estimated" selected>预估花费(30元)</option>
-                            <option value="actual">实际花费</option>
-                        </select>
-                    </div>
+            <!-- SCREEN 2: Detailed Analytics (2x2) -->
+            <section id="screen-2" class="screen-page" aria-label="第二屏：深度图表">
+                <div class="screen2-grid">
+                    <!-- 1. Multi-dimension Distribution -->
+                    <section id="chart-card-distribution" class="card chart-card" aria-labelledby="doughnuts-heading">
+                        <div class="card-head">
+                            <h2 id="doughnuts-heading" class="card-title">多维结构分布</h2>
+                            <div class="ant-segmented ant-segmented-sm" role="group" aria-label="分布维度切换">
+                                <button type="button" class="ant-segmented-item is-active" data-dist-dim="cost" aria-pressed="true">消费金额</button>
+                                <button type="button" class="ant-segmented-item" data-dist-dim="time" aria-pressed="false">平台时长</button>
+                                <button type="button" class="ant-segmented-item" data-dist-dim="genre" aria-pressed="false">偏好类型</button>
+                            </div>
+                        </div>
+                        <div class="card-body">
+                            <div class="dist-panel" data-dist-panel="cost">
+                                <div class="doughnut-box chart-body">
+                                    <canvas id="cost-distribution-chart" role="img" aria-label="消费金额分布饼图：按实体、数字、硬件与剧集划分">消费金额分布饼图</canvas>
+                                    <div class="doughnut-center">
+                                        <strong id="dist-center-value-cost">-</strong>
+                                        <span>总净支出</span>
+                                    </div>
+                                    <p id="cost-distribution-empty" class="chart-empty" hidden>暂无消费数据</p>
+                                </div>
+                                <div id="dist-rank-list-cost" class="dist-rank-list" data-allow-scroll></div>
+                            </div>
+
+                            <div class="dist-panel hidden" data-dist-panel="time">
+                                <div class="doughnut-box chart-body">
+                                    <canvas id="time-distribution-chart" role="img" aria-label="游戏时间分布饼图：按平台划分">游戏时间分布饼图</canvas>
+                                    <div class="doughnut-center">
+                                        <strong id="dist-center-value-time">-</strong>
+                                        <span>总计投入</span>
+                                    </div>
+                                    <p id="time-distribution-empty" class="chart-empty" hidden>暂无游玩时长</p>
+                                </div>
+                                <div id="dist-rank-list-time" class="dist-rank-list" data-allow-scroll></div>
+                            </div>
+
+                            <div class="dist-panel hidden" data-dist-panel="genre">
+                                <div class="doughnut-box chart-body">
+                                    <canvas id="game-sort-chart" role="img" aria-label="游戏与剧集类型分布饼图">类型分布饼图</canvas>
+                                    <div class="doughnut-center">
+                                        <strong id="dist-center-value-genre">-</strong>
+                                        <span>已分类时长</span>
+                                    </div>
+                                    <p id="game-sort-empty" class="chart-empty" hidden>暂无类型数据</p>
+                                </div>
+                                <div id="dist-rank-list-genre" class="dist-rank-list" data-allow-scroll></div>
+                            </div>
+                        </div>
+                    </section>
+
+                    <!-- 2. Price-Time Scatter -->
+                    <section id="chart-card-2" class="card chart-card" aria-labelledby="scatter-heading">
+                        <div class="card-head">
+                            <h2 id="scatter-heading" class="card-title">价格 - 时间性价比分布</h2>
+                            <div class="card-extra">
+                                <label for="physical-cost-mode-select" class="sr-only">实体卡带花费口径</label>
+                                <select id="physical-cost-mode-select" class="sr-only" tabindex="-1" aria-hidden="true">
+                                    <option value="estimated" selected>预估花费(30元)</option>
+                                    <option value="actual">实际花费</option>
+                                </select>
+                                <div class="ant-segmented ant-segmented-sm" role="group" aria-label="实体卡带花费口径">
+                                    <button type="button" class="ant-segmented-item is-active" data-scatter-mode="estimated" aria-pressed="true">预估 ¥30</button>
+                                    <button type="button" class="ant-segmented-item" data-scatter-mode="actual" aria-pressed="false">实际花费</button>
+                                </div>
+                            </div>
+                        </div>
+                        <div class="card-body">
+                            <div class="chart-body">
+                                <canvas id="game-distribution-chart" role="img" aria-label="价格与游玩时长的散点分布图">价格时间分布散点图</canvas>
+                                <p id="game-distribution-empty" class="chart-empty" hidden>暂无已游玩的游戏数据</p>
+                            </div>
+                        </div>
+                    </section>
+
+                    <!-- 3. Annual Spend & Hours -->
+                    <section id="chart-card-annual" class="card chart-card" aria-labelledby="annual-heading">
+                        <div class="card-head">
+                            <h2 id="annual-heading" class="card-title">年度消费与投入时长对比</h2>
+                        </div>
+                        <div class="card-body">
+                            <div class="chart-body">
+                                <canvas id="annual-trends-chart" role="img" aria-label="年度消费与投入时长对比图">年度消费与投入时长对比图</canvas>
+                                <p id="annual-trends-empty" class="chart-empty" hidden>暂无年度统计数据</p>
+                            </div>
+                        </div>
+                    </section>
+
+                    <!-- 4. Rating Distribution & Platform CPH -->
+                    <section id="chart-card-insights" class="card chart-card" aria-labelledby="insights-heading">
+                        <div class="card-head">
+                            <h2 id="insights-heading" class="card-title">评分分布与平台性价比</h2>
+                            <div class="ant-segmented ant-segmented-sm" role="group" aria-label="洞察图表切换">
+                                <button type="button" class="ant-segmented-item is-active" data-insight-mode="rating" aria-pressed="true">评分分布</button>
+                                <button type="button" class="ant-segmented-item" data-insight-mode="cph" aria-pressed="false">平台成本 ¥/h</button>
+                            </div>
+                        </div>
+                        <div class="card-body">
+                            <div class="chart-body">
+                                <canvas id="insights-chart" role="img" aria-label="评分分布与平台单位时间成本图表">评分与平台性价比图表</canvas>
+                                <p id="insights-chart-empty" class="chart-empty" hidden>暂无足够数据</p>
+                            </div>
+                        </div>
+                    </section>
                 </div>
-                <div class="flex-grow relative chart-body">
-                    <canvas id="game-distribution-chart" role="img" aria-label="价格与游玩时长的散点分布图">价格时间分布散点图</canvas>
-                    <p id="game-distribution-empty" class="chart-empty" hidden>暂无已游玩的游戏数据</p>
-                </div>
+
+                <footer class="screen-footer-bar">
+                    <span>Powered by Firebase · Tedi-Dino &amp; AI</span>
+                </footer>
             </section>
+        </div>
+    </main>
 
-            <!-- Charts: Three Doughnuts -->
-            <section id="chart-card-all-doughnuts" class="card chart-card chart-card-distribution p-4 card-animation md:col-span-6 md:row-start-2 xl:col-span-3 xl:col-start-2 xl:row-start-1" aria-labelledby="doughnuts-heading">
-                <h2 id="doughnuts-heading" class="chart-card-title mb-2">📊 消费、时间与爱好统计</h2>
-                <div class="flex-grow doughnut-grid">
-                    <div class="relative flex flex-col doughnut-item-1">
-                        <div class="flex-grow relative chart-body">
-                            <canvas id="cost-distribution-chart" role="img" aria-label="消费金额分布饼图：按实体、数字、硬件与剧集划分">消费金额分布饼图</canvas>
-                            <p id="cost-distribution-empty" class="chart-empty" hidden>暂无消费数据</p>
-                        </div>
-                        <h3 class="chart-caption mt-1">金额分布</h3>
-                    </div>
-                    <div class="relative flex flex-col doughnut-item-2">
-                        <div class="flex-grow relative chart-body">
-                            <canvas id="time-distribution-chart" role="img" aria-label="游戏时间分布饼图：按平台划分">游戏时间分布饼图</canvas>
-                            <p id="time-distribution-empty" class="chart-empty" hidden>暂无游玩时长</p>
-                        </div>
-                        <h3 class="chart-caption mt-1">时间分布</h3>
-                    </div>
-                    <div class="relative flex flex-col doughnut-item-3">
-                        <div class="flex-grow relative chart-body">
-                            <canvas id="game-sort-chart" role="img" aria-label="游戏与剧集类型分布饼图">类型分布饼图</canvas>
-                            <p id="game-sort-empty" class="chart-empty" hidden>暂无类型数据</p>
-                        </div>
-                        <h3 class="chart-caption mt-1">玩的最多的游戏/剧集类型</h3>
-                    </div>
-                </div>
-            </section>
-        </main>
-
-        <footer class="mt-4 pb-2 text-center text-xs text-stone-400 flex-shrink-0">
-            Powered by Firebase. Co-Developed by Tedi-Dino &amp; AI ❤️
-        </footer>
-    </div>
-
-    <!-- Floating Action Button -->
+    <!-- Floating Action Button (Admin Speed-Dial) -->
     <div class="fab-container hidden">
-        <button type="button" id="export-btn" class="fab-secondary" title="导出 CSV" aria-label="导出 CSV"><i class="fas fa-upload fa-lg" aria-hidden="true"></i></button>
-        <button type="button" id="import-btn" class="fab-secondary" title="导入 CSV" aria-label="导入 CSV"><i class="fas fa-download fa-lg" aria-hidden="true"></i></button>
+        <button type="button" id="export-btn" class="fab-secondary" title="导出 CSV" aria-label="导出 CSV"><i class="fas fa-upload" aria-hidden="true"></i></button>
+        <button type="button" id="import-btn" class="fab-secondary" title="导入 CSV" aria-label="导入 CSV"><i class="fas fa-download" aria-hidden="true"></i></button>
         <button type="button" id="add-item-fab" class="fab-main" title="添加记录" aria-label="添加记录" aria-expanded="false" aria-controls="item-modal">
             <i class="fas fa-plus fa-lg" aria-hidden="true"></i>
         </button>
@@ -275,31 +379,29 @@ window.cdnLoadError = function(name) {
 
     <!-- Item Add/Edit Modal -->
     <div id="item-modal" class="fixed inset-0 items-start justify-center p-3 sm:p-4 hidden modal-backdrop overflow-y-auto" style="z-index: var(--z-modal);" role="dialog" aria-modal="true" aria-labelledby="modal-title">
-        <div class="card modal-card w-full max-w-lg mx-auto rounded-lg shadow-xl p-4 sm:p-6 relative my-4">
-            <h2 id="modal-title" class="text-xl font-bold text-stone-900 mb-4 pr-10">添加记录</h2>
-            <!-- Mode Toggle -->
-            <div id="mode-toggle" class="mode-toggle flex items-center rounded-lg p-1 text-sm mb-4 relative" role="group" aria-label="记录类型">
-                <button type="button" id="mode-game-btn" class="mode-btn flex-1 px-3 py-1.5 font-medium rounded-md" aria-pressed="true">🎮 游戏</button>
-                <button type="button" id="mode-drama-btn" class="mode-btn flex-1 px-3 py-1.5 font-medium rounded-md" aria-pressed="false">📺 剧集</button>
+        <div class="card modal-card w-full max-w-lg mx-auto p-5 sm:p-6 relative my-4">
+            <h2 id="modal-title" class="text-lg font-semibold mb-4 pr-10">添加记录</h2>
+            <div id="mode-toggle" class="mode-toggle flex items-center text-sm mb-4 relative" role="group" aria-label="记录类型">
+                <button type="button" id="mode-game-btn" class="mode-btn flex-1 px-3 py-1.5 font-medium" aria-pressed="true">🎮 游戏</button>
+                <button type="button" id="mode-drama-btn" class="mode-btn flex-1 px-3 py-1.5 font-medium" aria-pressed="false">📺 剧集</button>
             </div>
             <form id="item-form" class="space-y-4" autocomplete="off">
                 <input type="hidden" id="item-id">
                 <input type="hidden" id="form-mode" value="game">
-                <!-- Common Fields -->
                 <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
                     <div>
                         <label for="item-custom-id" class="form-label">ID (自定义)</label>
-                        <input type="text" id="item-custom-id" class="form-input w-full mt-1" required maxlength="20" autocomplete="off" data-autofocus>
+                        <input type="text" id="item-custom-id" class="form-input" required maxlength="20" autocomplete="off" data-autofocus>
                     </div>
                     <div>
                         <label for="item-name" class="form-label">名称</label>
-                        <input type="text" id="item-name" class="form-input w-full mt-1" required maxlength="120">
+                        <input type="text" id="item-name" class="form-input" required maxlength="120">
                     </div>
                 </div>
                 <div id="from-price-row" class="grid grid-cols-1 sm:grid-cols-2 gap-4">
                     <div>
-                        <label for="item-from" class="block text-sm font-medium text-stone-700">来源</label>
-                        <select id="item-from" class="form-select w-full mt-1">
+                        <label for="item-from" class="form-label">来源</label>
+                        <select id="item-from" class="form-select">
                             <option value="purchase">购买</option>
                             <option value="free">免费</option>
                             <option value="friend">赠送</option>
@@ -307,24 +409,24 @@ window.cdnLoadError = function(name) {
                         </select>
                     </div>
                     <div>
-                        <label for="purchase-price" class="block text-sm font-medium text-stone-700">购入价格 (¥)</label>
-                        <input type="number" id="purchase-price" step="0.01" class="form-input w-full mt-1">
+                        <label for="purchase-price" class="form-label">购入价格 (¥)</label>
+                        <input type="number" id="purchase-price" step="0.01" class="form-input">
                     </div>
                 </div>
                 <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
                     <div>
-                        <label for="purchase-date" class="block text-sm font-medium text-stone-700">购入日期</label>
-                        <input type="date" id="purchase-date" class="form-input w-full mt-1">
+                        <label for="purchase-date" class="form-label">购入日期</label>
+                        <input type="date" id="purchase-date" class="form-input">
                     </div>
                     <div>
-                        <label for="start-date" class="block text-sm font-medium text-stone-700">开始游玩日期</label>
-                        <input type="date" id="start-date" class="form-input w-full mt-1">
+                        <label for="start-date" class="form-label">开始游玩日期</label>
+                        <input type="date" id="start-date" class="form-input">
                     </div>
                 </div>
                 <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
                     <div>
-                        <label for="item-sort" class="block text-sm font-medium text-stone-700">类型/分类</label>
-                        <input type="text" id="item-sort" class="form-input w-full mt-1" placeholder="游戏类型或剧集分类">
+                        <label for="item-sort" class="form-label">类型/分类</label>
+                        <input type="text" id="item-sort" class="form-input" placeholder="游戏类型或剧集分类">
                     </div>
                 </div>
 
@@ -332,8 +434,8 @@ window.cdnLoadError = function(name) {
                 <div id="game-fields" class="space-y-4">
                     <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
                         <div>
-                            <label for="item-type" class="block text-sm font-medium text-stone-700">平台</label>
-                            <select id="item-type" class="form-select w-full mt-1">
+                            <label for="item-type" class="form-label">平台</label>
+                            <select id="item-type" class="form-select">
                                 <option value="steam">Steam</option>
                                 <option value="physical">Switch实体</option>
                                 <option value="digital">Switch数字</option>
@@ -350,28 +452,28 @@ window.cdnLoadError = function(name) {
                             </select>
                         </div>
                         <div>
-                            <label for="play-time" class="block text-sm font-medium text-stone-700">游玩时长 (小时)</label>
-                            <input type="number" id="play-time" step="0.01" class="form-input w-full mt-1">
+                            <label for="play-time" class="form-label">游玩时长 (小时)</label>
+                            <input type="number" id="play-time" step="0.01" class="form-input">
                         </div>
                     </div>
-                    <div id="steam-fields" class="hidden space-y-3 p-3 bg-stone-50 rounded-lg border border-stone-200">
+                    <div id="steam-fields" class="hidden space-y-3 p-3 bg-neutral-50 rounded-md border border-neutral-200">
                         <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
                             <div>
-                                <label for="steam-app-id" class="block text-sm font-medium text-stone-700">Steam App ID</label>
-                                <input type="number" id="steam-app-id" class="form-input w-full mt-1" placeholder="留空由同步脚本自动匹配">
+                                <label for="steam-app-id" class="form-label">Steam App ID</label>
+                                <input type="number" id="steam-app-id" class="form-input" placeholder="留空由同步脚本自动匹配">
                             </div>
                             <div class="flex items-end pb-1">
                                 <label class="flex items-center gap-2 cursor-pointer">
                                     <input type="checkbox" id="steam-override" class="form-checkbox" checked>
-                                    <span class="text-sm font-medium text-stone-700">优先使用 Steam 同步时长</span>
+                                    <span class="text-sm">优先使用 Steam 同步时长</span>
                                 </label>
                             </div>
                         </div>
                     </div>
                     <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
                         <div>
-                            <label for="item-status" class="block text-sm font-medium text-stone-700">状态</label>
-                            <select id="item-status" class="form-select w-full mt-1">
+                            <label for="item-status" class="form-label">状态</label>
+                            <select id="item-status" class="form-select">
                                 <option value="playing">进行中</option>
                                 <option value="backlog">待玩</option>
                                 <option value="passed">已通关</option>
@@ -380,25 +482,25 @@ window.cdnLoadError = function(name) {
                             </select>
                         </div>
                         <div id="pass-date-container" class="hidden">
-                            <label for="pass-date" class="block text-sm font-medium text-stone-700">通关日期</label>
-                            <input type="date" id="pass-date" class="form-input w-full mt-1">
+                            <label for="pass-date" class="form-label">通关日期</label>
+                            <input type="date" id="pass-date" class="form-input">
                         </div>
                     </div>
                     <div>
-                        <label for="item-rating" class="block text-sm font-medium text-stone-700">我的评分 (1-10)</label>
-                        <input type="number" id="item-rating" min="1" max="10" step="0.5" class="form-input w-full mt-1" placeholder="输入1到10的评分">
+                        <label for="item-rating" class="form-label">我的评分 (1-10)</label>
+                        <input type="number" id="item-rating" min="1" max="10" step="0.5" class="form-input" placeholder="输入1到10的评分">
                     </div>
                     <div class="flex items-center gap-2">
                         <input type="checkbox" id="fully-completed" class="form-checkbox">
-                        <label for="fully-completed" class="text-sm font-medium text-stone-700">🏆 已全成就通关</label>
+                        <label for="fully-completed" class="text-sm font-medium">🏆 已全成就通关</label>
                     </div>
                     <div>
-                        <label for="item-remarks" class="block text-sm font-medium text-stone-700">备注</label>
-                        <input type="text" id="item-remarks" class="form-input w-full mt-1" placeholder="如：预估值" maxlength="200">
+                        <label for="item-remarks" class="form-label">备注</label>
+                        <input type="text" id="item-remarks" class="form-input" placeholder="如：预估值" maxlength="200">
                     </div>
                     <div id="resell-fields" class="hidden grid grid-cols-2 gap-4">
-                        <div><label for="sell-date" class="block text-sm font-medium text-stone-700">售出日期</label><input type="date" id="sell-date" class="form-input w-full mt-1"></div>
-                        <div><label for="sell-price" class="block text-sm font-medium text-stone-700">售出价格 (¥)</label><input type="number" id="sell-price" step="0.01" class="form-input w-full mt-1"></div>
+                        <div><label for="sell-date" class="form-label">售出日期</label><input type="date" id="sell-date" class="form-input"></div>
+                        <div><label for="sell-price" class="form-label">售出价格 (¥)</label><input type="number" id="sell-price" step="0.01" class="form-input"></div>
                     </div>
                 </div>
 
@@ -406,8 +508,8 @@ window.cdnLoadError = function(name) {
                 <div id="drama-fields" class="hidden space-y-4">
                     <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
                         <div>
-                            <label for="drama-type" class="block text-sm font-medium text-stone-700">剧集类型</label>
-                            <select id="drama-type" class="form-select w-full mt-1">
+                            <label for="drama-type" class="form-label">剧集类型</label>
+                            <select id="drama-type" class="form-select">
                                 <option value="">请选择</option>
                                 <option value="电视剧">电视剧</option>
                                 <option value="电影">电影</option>
@@ -417,24 +519,24 @@ window.cdnLoadError = function(name) {
                             </select>
                         </div>
                         <div>
-                            <label for="episode-count" class="block text-sm font-medium text-stone-700">集数</label>
-                            <input type="number" id="episode-count" min="1" step="1" class="form-input w-full mt-1" placeholder="总集数">
+                            <label for="episode-count" class="form-label">集数</label>
+                            <input type="number" id="episode-count" min="1" step="1" class="form-input" placeholder="总集数">
                         </div>
                     </div>
                     <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
                         <div>
-                            <label for="episode-duration" class="block text-sm font-medium text-stone-700">每集时长 (分钟)</label>
-                            <input type="number" id="episode-duration" min="1" step="1" class="form-input w-full mt-1" placeholder="如 45">
+                            <label for="episode-duration" class="form-label">每集时长 (分钟)</label>
+                            <input type="number" id="episode-duration" min="1" step="1" class="form-input" placeholder="如 45">
                         </div>
                         <div>
-                            <label class="block text-sm font-medium text-stone-700">总时长 (自动计算)</label>
-                            <div id="calculated-time" class="form-input w-full mt-1 bg-stone-50 text-stone-500">-</div>
+                            <label class="form-label">总时长 (自动计算)</label>
+                            <div id="calculated-time" class="form-input bg-neutral-50 text-neutral-500">-</div>
                         </div>
                     </div>
                     <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
                         <div>
-                            <label for="item-status-drama" class="block text-sm font-medium text-stone-700">状态</label>
-                            <select id="item-status-drama" class="form-select w-full mt-1">
+                            <label for="item-status-drama" class="form-label">状态</label>
+                            <select id="item-status-drama" class="form-select">
                                 <option value="playing">在追</option>
                                 <option value="backlog">待看</option>
                                 <option value="passed">已看完</option>
@@ -443,13 +545,13 @@ window.cdnLoadError = function(name) {
                             </select>
                         </div>
                         <div id="pass-date-container-drama" class="hidden">
-                            <label for="pass-date-drama" class="block text-sm font-medium text-stone-700">看完日期</label>
-                            <input type="date" id="pass-date-drama" class="form-input w-full mt-1">
+                            <label for="pass-date-drama" class="form-label">看完日期</label>
+                            <input type="date" id="pass-date-drama" class="form-input">
                         </div>
                     </div>
                     <div>
-                        <label for="item-rating-drama" class="block text-sm font-medium text-stone-700">我的评分 (1-10)</label>
-                        <input type="number" id="item-rating-drama" min="1" max="10" step="0.5" class="form-input w-full mt-1" placeholder="输入1到10的评分">
+                        <label for="item-rating-drama" class="form-label">我的评分 (1-10)</label>
+                        <input type="number" id="item-rating-drama" min="1" max="10" step="0.5" class="form-input" placeholder="输入1到10的评分">
                     </div>
                 </div>
 
@@ -460,51 +562,56 @@ window.cdnLoadError = function(name) {
                 </div>
             </form>
             <button type="button" id="close-modal-btn" class="icon-btn modal-close" aria-label="关闭">
-                <svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" /></svg>
+                <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" /></svg>
             </button>
         </div>
     </div>
 
     <!-- Data List Modal -->
     <div id="list-modal" class="fixed inset-0 p-3 sm:p-4 hidden modal-backdrop overflow-y-auto" style="z-index: var(--z-modal);" role="dialog" aria-modal="true" aria-labelledby="list-modal-title">
-        <div class="card modal-card list-modal-card w-full max-w-7xl mx-auto rounded-lg shadow-xl p-3 sm:p-6 relative my-auto flex flex-col max-h-[92vh]">
-            <div class="flex justify-between items-center gap-3 mb-4 flex-shrink-0">
+        <div class="card modal-card list-modal-card w-full max-w-7xl mx-auto p-4 sm:p-6 relative my-auto flex flex-col max-h-[92vh]">
+            <div class="flex justify-between items-center gap-3 pb-3 mb-3 border-b border-neutral-100 flex-shrink-0">
                 <div class="min-w-0">
-                    <h2 id="list-modal-title" class="text-xl font-bold text-stone-900">数据详情</h2>
-                    <p id="list-result-count" class="text-sm text-stone-500 mt-0.5" aria-live="polite">正在加载…</p>
+                    <h2 id="list-modal-title" class="text-lg font-semibold">数据详情</h2>
+                    <p id="list-result-count" class="text-xs text-neutral-500 mt-0.5" aria-live="polite">正在加载…</p>
                 </div>
                 <button type="button" id="close-list-modal-btn" class="icon-btn modal-close" aria-label="关闭">
-                    <svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" /></svg>
+                    <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" /></svg>
                 </button>
             </div>
             <div class="list-toolbar mb-3 flex flex-col sm:flex-row sm:items-center gap-2 sm:gap-3 flex-shrink-0">
                 <div class="relative flex-1 min-w-0">
                     <div class="search-icon absolute inset-y-0 left-0 flex items-center pl-3 pointer-events-none" aria-hidden="true">
-                        <i class="fas fa-search text-stone-400"></i>
+                        <i class="fas fa-search text-neutral-400"></i>
                     </div>
                     <label for="list-search-input" class="sr-only">搜索记录</label>
-                    <input type="text" id="list-search-input" class="form-input w-full pl-10 pr-10" placeholder="搜索名称、分类、状态…" autocomplete="off" enterkeyhint="search">
+                    <input type="text" id="list-search-input" class="form-input w-full pl-9 pr-9" placeholder="搜索名称、分类、状态…" autocomplete="off" enterkeyhint="search">
                     <button type="button" id="clear-list-search-btn" class="search-clear" aria-label="清除搜索" hidden>×</button>
+                </div>
+                <div class="ant-segmented ant-segmented-sm flex-shrink-0" role="group" aria-label="状态筛选">
+                    <button type="button" class="ant-segmented-item is-active" data-list-status="all" aria-pressed="true">全部</button>
+                    <button type="button" class="ant-segmented-item" data-list-status="playing" aria-pressed="false">进行中</button>
+                    <button type="button" class="ant-segmented-item" data-list-status="passed" aria-pressed="false">已通关</button>
+                    <button type="button" class="ant-segmented-item" data-list-status="backlog" aria-pressed="false">待玩</button>
+                    <button type="button" class="ant-segmented-item" data-list-status="abandoned" aria-pressed="false">已放弃</button>
                 </div>
                 <button type="button" id="toggle-detail-cols" class="btn btn-secondary btn-sm whitespace-nowrap" aria-expanded="false" aria-controls="items-table">
                     <i class="fas fa-caret-down" aria-hidden="true"></i> 展开详情
                 </button>
             </div>
             <div id="list-filter-bar" class="filter-bar mb-3 flex-shrink-0">
-                <span class="text-sm text-stone-600">筛选：<strong id="list-filter-label" class="text-amber-800"></strong></span>
+                <span class="text-xs">筛选：<strong id="list-filter-label" class="text-blue-600"></strong></span>
                 <button type="button" id="clear-list-filter-btn" class="filter-clear">清除筛选</button>
             </div>
-            <div class="mb-3 flex flex-wrap items-center gap-x-6 gap-y-1 text-sm flex-shrink-0">
-                <p id="last-updated" class="text-stone-500">正在加载数据…</p>
-                <p id="steam-sync-status" class="text-stone-400 hidden"></p>
-                <!-- Dedicated banner: kept separate from #last-updated so a metadata
-                     update can never overwrite a failed-load message again. -->
-                <p id="data-load-error" class="text-red-700 font-medium hidden" role="alert"></p>
+            <div class="mb-3 flex flex-wrap items-center gap-x-6 gap-y-1 text-xs flex-shrink-0">
+                <p id="last-updated" class="text-neutral-500">正在加载数据…</p>
+                <p id="steam-sync-status" class="text-neutral-400 hidden"></p>
+                <p id="data-load-error" class="text-red-600 font-medium hidden" role="alert"></p>
             </div>
             <div id="items-table-scroll" class="table-scroll flex-grow min-h-0 overflow-auto" role="region" aria-label="记录数据表" tabindex="0">
-                <table id="items-table" class="items-table w-full text-sm text-left text-stone-700" aria-describedby="list-result-count">
+                <table id="items-table" class="items-table w-full text-sm text-left" aria-describedby="list-result-count">
                     <caption class="sr-only">游戏、硬件与剧集记录，可按列排序</caption>
-                    <thead class="text-xs text-stone-600 bg-stone-100">
+                    <thead class="text-xs">
                         <tr>
                             <th scope="col" class="sortable-header" data-sort="id" aria-sort="none">ID</th>
                             <th scope="col" class="sortable-header" data-sort="name" aria-sort="none">名称</th>
@@ -532,8 +639,8 @@ window.cdnLoadError = function(name) {
             </div>
             <nav id="table-pagination" class="table-pagination flex-shrink-0" aria-label="数据表分页">
                 <div class="flex items-center gap-2">
-                    <label for="page-size-select" class="text-sm text-stone-600 whitespace-nowrap">每页</label>
-                    <select id="page-size-select" class="form-select py-1 pl-2 pr-7 text-sm w-auto">
+                    <label for="page-size-select" class="text-xs text-neutral-600 whitespace-nowrap">每页</label>
+                    <select id="page-size-select" class="form-select py-1 pl-2 pr-7 text-xs w-auto">
                         <option value="25">25</option>
                         <option value="50" selected>50</option>
                         <option value="100">100</option>
@@ -549,10 +656,10 @@ window.cdnLoadError = function(name) {
         </div>
     </div>
 
-    <!-- Monthly Chart Fullscreen Modal -->
+    <!-- Monthly Chart Fullscreen Modal (Mobile/Tablet) -->
     <div id="monthly-chart-fullscreen-modal" class="fixed inset-0 hidden modal-backdrop" style="z-index: var(--z-modal-fullscreen); overflow: hidden;" role="dialog" aria-modal="true" aria-label="月度趋势全屏">
         <div id="fullscreen-chart-container" class="card relative bg-white border-none shadow-none">
-            <button type="button" id="close-monthly-chart-fullscreen-btn" class="icon-btn icon-btn-sm absolute top-4 right-4" title="退出全屏" aria-label="退出全屏" style="z-index: var(--z-modal-confirm); background: rgba(0,0,0,0.08); padding: 8px; border-radius: 50%;">
+            <button type="button" id="close-monthly-chart-fullscreen-btn" class="icon-btn icon-btn-sm absolute top-4 right-4" title="退出全屏" aria-label="退出全屏" style="z-index: var(--z-modal-confirm);">
                 <i class="fas fa-compress-alt" aria-hidden="true"></i>
             </button>
             <div class="w-full h-full relative">
@@ -563,24 +670,24 @@ window.cdnLoadError = function(name) {
 
     <!-- On This Day Modal -->
     <div id="on-this-day-modal" class="fixed inset-0 items-center justify-center p-3 sm:p-4 hidden modal-backdrop overflow-y-auto" style="z-index: var(--z-modal);" role="dialog" aria-modal="true" aria-labelledby="on-this-day-title">
-        <div class="card modal-card w-full max-w-md mx-auto rounded-lg shadow-xl p-4 sm:p-6 relative my-auto">
-            <div class="flex justify-between items-center gap-3 mb-1">
-                <h2 id="on-this-day-title" class="text-xl font-bold text-stone-900">💡 那年今日</h2>
+        <div class="card modal-card w-full max-w-md mx-auto p-5 sm:p-6 relative my-auto">
+            <div class="flex justify-between items-center gap-3 pb-3 mb-3 border-b border-neutral-100">
+                <h2 id="on-this-day-title" class="text-lg font-semibold">那年今日</h2>
                 <button type="button" id="close-on-this-day-modal-btn" class="icon-btn modal-close" aria-label="关闭">
-                    <svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" /></svg>
+                    <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" /></svg>
                 </button>
             </div>
-            <p id="on-this-day-subtitle" class="text-sm text-stone-500 mb-4"></p>
-            <div id="on-this-day-content" class="space-y-4 max-h-[60vh] overflow-y-auto text-stone-700" aria-live="polite"></div>
+            <p id="on-this-day-subtitle" class="text-xs text-neutral-500 mb-3"></p>
+            <div id="on-this-day-content" class="space-y-4 max-h-[60vh] overflow-y-auto" aria-live="polite"></div>
         </div>
     </div>
 
     <!-- Confirm Modal -->
     <div id="confirm-modal" class="fixed inset-0 items-center justify-center p-4 hidden modal-backdrop" style="z-index: var(--z-modal-confirm);" role="alertdialog" aria-modal="true" aria-labelledby="confirm-modal-title" aria-describedby="confirm-modal-message">
-        <div class="card modal-card w-full max-w-sm mx-auto rounded-lg shadow-xl p-6 relative">
-            <h2 id="confirm-modal-title" class="text-lg font-bold text-stone-900 mb-4">请确认</h2>
-            <p id="confirm-modal-message" class="text-stone-600 mb-6">您确定要执行此操作吗？</p>
-            <div class="flex flex-wrap justify-end gap-3">
+        <div class="card modal-card w-full max-w-sm mx-auto p-6 relative">
+            <h2 id="confirm-modal-title" class="text-base font-semibold mb-3">请确认</h2>
+            <p id="confirm-modal-message" class="text-sm text-neutral-600 mb-5">您确定要执行此操作吗？</p>
+            <div class="flex flex-wrap justify-end gap-2">
                 <button type="button" id="confirm-cancel-btn" class="btn btn-secondary" data-autofocus>取消</button>
                 <button type="button" id="confirm-ok-btn" class="btn btn-danger">确认</button>
             </div>
@@ -589,35 +696,34 @@ window.cdnLoadError = function(name) {
 
     <!-- Play Next Modal -->
     <div id="play-next-modal" class="fixed inset-0 items-center justify-center p-3 sm:p-4 hidden modal-backdrop overflow-y-auto" style="z-index: var(--z-modal);" role="dialog" aria-modal="true" aria-labelledby="play-next-modal-title">
-        <div class="card modal-card w-full max-w-4xl mx-auto rounded-lg shadow-xl p-4 sm:p-6 relative flex flex-col max-h-[90vh]">
-            <div class="flex justify-between items-center gap-3 mb-4 flex-shrink-0">
-                <h2 id="play-next-modal-title" class="text-xl font-bold text-stone-900">💡 接下来</h2>
+        <div class="card modal-card w-full max-w-4xl mx-auto p-5 sm:p-6 relative flex flex-col max-h-[90vh]">
+            <div class="flex justify-between items-center gap-3 pb-3 mb-4 border-b border-neutral-100 flex-shrink-0">
+                <h2 id="play-next-modal-title" class="text-lg font-semibold">接下来</h2>
                 <button type="button" id="close-play-next-modal-btn" class="icon-btn modal-close" aria-label="关闭">
-                    <svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" /></svg>
+                    <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" /></svg>
                 </button>
             </div>
             <div class="grid grid-cols-1 md:grid-cols-2 gap-4 md:gap-6 flex-grow min-h-0">
                 <div id="my-backlog-container" class="flex flex-col min-h-0 min-w-0 transition-all duration-300 ease-in-out">
                     <h3 id="my-backlog-title" class="backlog-title" role="button" tabindex="0" aria-expanded="true" aria-controls="my-play-next-list">
                         <span>📌 我的待玩/待看列表 <span id="my-backlog-count" class="backlog-count"></span></span>
-                        <i id="my-backlog-toggle-icon" class="fas fa-chevron-up text-sm opacity-60 group-hover:opacity-100 transition-opacity" aria-hidden="true"></i>
+                        <i id="my-backlog-toggle-icon" class="fas fa-chevron-up text-sm opacity-60" aria-hidden="true"></i>
                     </h3>
                     <div id="my-play-next-list" class="space-y-2 overflow-y-auto pr-2 min-h-0"></div>
                 </div>
                 <div id="ai-section" class="flex flex-col min-h-0 min-w-0">
                     <div class="flex items-center gap-2 mb-2 flex-shrink-0">
-                        <h3 class="text-lg font-semibold text-amber-700">🤖 AI 推荐</h3>
+                        <h3 class="text-base font-semibold text-blue-600">🤖 AI 推荐</h3>
                         <button type="button" id="ai-settings-toggle" class="icon-btn icon-btn-sm ml-auto" title="AI 设置" aria-label="AI 设置" aria-expanded="false" aria-controls="ai-settings-panel">
                             <i class="fas fa-cog" aria-hidden="true"></i>
                         </button>
                     </div>
-                    <!-- AI Settings Panel -->
-                    <div id="ai-settings-panel" class="hidden mb-3 p-3 bg-stone-50 rounded-lg border border-stone-200 flex-shrink-0 space-y-2 text-sm">
+                    <div id="ai-settings-panel" class="hidden mb-3 p-3 bg-neutral-50 rounded-md border border-neutral-200 flex-shrink-0 space-y-2 text-sm">
                         <div class="flex items-center gap-2">
                             <input type="checkbox" id="ai-thinking-mode-checkbox" class="form-checkbox">
-                            <label for="ai-thinking-mode-checkbox" class="text-stone-700">深度思考模式（更慢但更精准）</label>
+                            <label for="ai-thinking-mode-checkbox">深度思考模式（更慢但更精准）</label>
                         </div>
-                        <p id="ai-settings-status" class="settings-status text-stone-500 text-xs"></p>
+                        <p id="ai-settings-status" class="settings-status text-neutral-500 text-xs"></p>
                     </div>
                     <div class="flex gap-2 mb-3 flex-shrink-0">
                         <label for="ai-prompt-input" class="sr-only">AI 推荐偏好</label>
@@ -632,10 +738,9 @@ window.cdnLoadError = function(name) {
         </div>
     </div>
 
-    <!-- Toast live region: populated by showToast(), announced without stealing focus -->
+    <!-- Toast live region -->
     <div id="toast-region" class="toast-region" aria-live="polite" aria-atomic="false"></div>
 
     <script type="module" src="js/main.js"></script>
-
 </body>
 </html>

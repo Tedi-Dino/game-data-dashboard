@@ -1,5 +1,5 @@
 import { items, steamPlaytimeMonths, steamPlaytimeStates, steamPlaytimeTracking } from '../core/state.js';
-import { PLATFORM_COLORS, DEFAULT_TREND, TREND_PLATFORM_KEYS, TREND_KEY_BY_TYPE } from '../config/constants.js';
+import { PLATFORM_COLORS, DEFAULT_TREND, TREND_PLATFORM_KEYS, TREND_KEY_BY_TYPE, ANTD_CHART_COLORS } from '../config/constants.js';
 import { formatCurrency, normalizeMonth, renderStars, escapeHTML, getStartDate, netCost, isUnsoldPhysical, parseLocalDateOnly } from '../core/utils.js';
 import { createExternalTooltip, renderOrUpdateChart, setChartEmptyState } from './setup.js';
 
@@ -164,6 +164,13 @@ export const buildTrends = (currentItems) => {
 const calcMonthlyPlaytime = (item, monthStart, monthEnd, monthKey) =>
     getItemMonthlyPlaytime(item, monthStart, monthEnd, monthKey);
 
+let monthlyRange = 'all'; // '12m' | '24m' | 'all'
+
+export const getMonthlyRange = () => monthlyRange;
+export const setMonthlyRange = (range) => {
+    monthlyRange = (range === '12m' || range === '24m') ? range : 'all';
+};
+
 export const renderMonthlyTrendsChart = (isFullscreen = false) => {
     const canvasId = isFullscreen ? 'monthly-trends-chart-fullscreen' : 'monthly-trends-chart';
     const chartKey = isFullscreen ? 'monthlyTrendsFullscreen' : 'monthlyTrends';
@@ -172,7 +179,10 @@ export const renderMonthlyTrendsChart = (isFullscreen = false) => {
     const currentItems = excludeHardware ? items.filter(i => i.type !== 'hardware') : items;
 
     const { trends, allMonths } = buildTrends(currentItems);
-    const sortedMonths = Array.from(allMonths).sort();
+    const fullMonths = Array.from(allMonths).sort();
+    const sortedMonths = isFullscreen || monthlyRange === 'all'
+        ? fullMonths
+        : fullMonths.slice(monthlyRange === '12m' ? -12 : -24);
 
     // Platform datasets (stacked bars)
     const platformDatasets = TREND_PLATFORM_KEYS
@@ -184,6 +194,7 @@ export const renderMonthlyTrendsChart = (isFullscreen = false) => {
             label,
             data: sortedMonths.map(m => trends[m]?.[key] || 0),
             backgroundColor: color,
+            borderRadius: 2,
             yAxisID: 'y',
             order: 2
         }));
@@ -192,8 +203,8 @@ export const renderMonthlyTrendsChart = (isFullscreen = false) => {
     const playtimeDataset = {
         label: '游戏时长',
         data: sortedMonths.map(m => trends[m]?.playtime || 0),
-        borderColor: PLATFORM_COLORS.emulator,
-        backgroundColor: PLATFORM_COLORS.emulator,
+        borderColor: ANTD_CHART_COLORS.primary,
+        backgroundColor: ANTD_CHART_COLORS.primary,
         type: 'line',
         tension: 0.3,
         pointRadius: 0,
@@ -206,8 +217,9 @@ export const renderMonthlyTrendsChart = (isFullscreen = false) => {
     const dramaPlaytimeDataset = {
         label: '剧集时长',
         data: sortedMonths.map(m => trends[m]?.dramaPlaytime || 0),
-        borderColor: PLATFORM_COLORS.drama,
-        backgroundColor: PLATFORM_COLORS.drama,
+        borderColor: ANTD_CHART_COLORS.magenta,
+        backgroundColor: ANTD_CHART_COLORS.magenta,
+        borderDash: [4, 3],
         type: 'line',
         tension: 0.3,
         pointRadius: 0,
@@ -221,7 +233,7 @@ export const renderMonthlyTrendsChart = (isFullscreen = false) => {
         label: '合计时长',
         data: sortedMonths.map(m => (trends[m]?.playtime || 0) + (trends[m]?.dramaPlaytime || 0)),
         borderColor: 'transparent',
-        backgroundColor: 'rgba(216, 200, 152, 0.12)',
+        backgroundColor: ANTD_CHART_COLORS.primaryFill,
         type: 'line',
         fill: true,
         tension: 0.3,
@@ -262,6 +274,7 @@ export const renderMonthlyTrendsChart = (isFullscreen = false) => {
                     stacked: true,
                     position: 'left',
                     title: { display: true, text: '支出 (¥)' },
+                    ticks: { maxTicksLimit: isFullscreen ? 8 : 5 },
                     grid: { color: 'rgba(0, 0, 0, 0.06)' },
                     // Resale revenue can make a month net-negative; do not clip it.
                     beginAtZero: false
@@ -269,6 +282,7 @@ export const renderMonthlyTrendsChart = (isFullscreen = false) => {
                 y1: {
                     position: 'right',
                     title: { display: true, text: '时长 (h)' },
+                    ticks: { maxTicksLimit: isFullscreen ? 8 : 5 },
                     grid: { drawOnChartArea: false },
                     beginAtZero: true
                 }
@@ -281,7 +295,7 @@ export const renderMonthlyTrendsChart = (isFullscreen = false) => {
                         pointStyle: 'rectRounded',
                         boxWidth: 8,
                         boxHeight: 8,
-                        padding: 8,
+                        padding: isFullscreen ? 8 : 6,
                         font: { size: 11 },
                         filter: (item) => {
                             return item.text !== '合计时长';
@@ -337,30 +351,30 @@ export const renderMonthlyTrendsChart = (isFullscreen = false) => {
                         const estimatedHours = breakdowns
                             .reduce((sum, entry) => sum + entry.breakdown.estimated, 0);
 
-                        let html = `<div class="font-bold text-base mb-2 border-b border-stone-200 pb-1">${month} 月报</div>`;
+                        let html = `<div class="tip-head"><span>${month} 月报</span></div>`;
                         const initializedAt = asDate(steamPlaytimeTracking?.initializedAt);
                         if (initializedAt && normalizeMonth(initializedAt) === month) {
-                            html += `<div class="text-xs text-amber-600">追踪于 ${String(initializedAt.getMonth() + 1).padStart(2, '0')}/${String(initializedAt.getDate()).padStart(2, '0')} 开始；本月包含切换前估算</div>`;
+                            html += `<div class="tip-note">追踪于 ${String(initializedAt.getMonth() + 1).padStart(2, '0')}/${String(initializedAt.getDate()).padStart(2, '0')} 开始；本月包含切换前估算</div>`;
                         }
-                        html += '<h4 class="font-semibold mt-2 mb-1">当月收支 Top 5</h4><ul class="text-sm">';
+                        html += '<h4 class="tip-title">当月收支 Top 5</h4><ul class="text-sm">';
                         allCostItems.forEach(item => {
                             const icon = item.type === 'sale' ? '💰' : '';
-                            const color = item.value < 0 ? 'text-green-600' : '';
+                            const color = item.value < 0 ? 'tip-positive' : '';
                             html += `<li class="flex justify-between my-1"><span>${icon}${escapeHTML((item.name || '').substring(0, 20))}</span><strong class="${color}">${formatCurrency(item.value)}</strong></li>`;
                         });
-                        if (allCostItems.length === 0) html += '<li>无收支记录</li>';
+                        if (allCostItems.length === 0) html += '<li class="tip-muted">无收支记录</li>';
                         html += '</ul>';
 
-                        html += `<div class="text-xs text-stone-500 mt-2">Steam 实测：${Math.max(0, trackedHours).toFixed(1)}h；估算：${estimatedHours.toFixed(1)}h</div>`;
-                        html += '<h4 class="font-semibold mt-2 mb-1">🎮📺 当月游戏/剧集 Top 5</h4><ul class="text-sm">';
+                        html += `<div class="tip-muted mt-2">Steam 实测：${Math.max(0, trackedHours).toFixed(1)}h；估算：${estimatedHours.toFixed(1)}h</div>`;
+                        html += '<h4 class="tip-title">🎮📺 当月游戏/剧集 Top 5</h4><ul class="text-sm">';
                         topPlaytimeItems.forEach(item => {
                             const prefix = item.type === 'drama' ? '📺 ' : '';
                             const source = item.monthlyBreakdown.source === 'steam'
                                 ? `${item.monthlyBreakdown.tracked > 0 ? `Steam 追踪 ${item.monthlyBreakdown.tracked.toFixed(1)}h` : ''}${item.monthlyBreakdown.estimated > 0 ? `${item.monthlyBreakdown.tracked > 0 ? ' + ' : ''}Steam 历史估算 ${item.monthlyBreakdown.estimated.toFixed(1)}h` : ''}`
                                 : '本地估算';
-                            html += `<li class="flex justify-between my-1"><span>${prefix}${escapeHTML((item.name || '').substring(0, 15))}<small class="ml-1 text-stone-400">${source}</small></span><span class="flex items-center"><strong>${item.monthlyBreakdown.total.toFixed(1)}h</strong>${renderStars(item.rating)}</span></li>`;
+                            html += `<li class="flex justify-between my-1"><span>${prefix}${escapeHTML((item.name || '').substring(0, 15))}<small class="ml-1 tip-muted">${source}</small></span><span class="flex items-center"><strong>${item.monthlyBreakdown.total.toFixed(1)}h</strong>${renderStars(item.rating)}</span></li>`;
                         });
-                        if (topPlaytimeItems.length === 0) html += '<li>无游玩记录</li>';
+                        if (topPlaytimeItems.length === 0) html += '<li class="tip-muted">无游玩记录</li>';
                         html += '</ul>';
                         return html;
                     })

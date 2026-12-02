@@ -21,6 +21,7 @@
       "index.js",
       "tools/**",
       "old/**",
+      "prototypes/**",
       "screenshots/**",
       "docs/**",
       "design.md",

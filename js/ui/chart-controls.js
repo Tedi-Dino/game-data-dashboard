@@ -1,11 +1,14 @@
 import { getChart, removeChart } from '../core/state.js';
 import { destroyChartWithTooltip, isChartAvailable } from '../charts/setup.js';
 import { renderGameDistributionChart } from '../charts/game-distribution.js';
-import { renderMonthlyTrendsChart } from '../charts/monthly-trends.js';
+import { renderMonthlyTrendsChart, setMonthlyRange } from '../charts/monthly-trends.js';
+import { renderInsightsChart, setInsightsMode } from '../charts/insights-chart.js';
 import { openModal, closeModal, onModalClose } from './modals.js';
+import { wireSegmentedControl } from './dom-helpers.js';
 
 /**
- * Setup chart control UI: monthly fullscreen, hardware checkbox, physical cost mode selector.
+ * Setup chart control UI: monthly fullscreen, hardware checkbox, physical cost mode selector,
+ * and Ant Design 5 segmented controls.
  */
 export const setupChartControls = () => {
     const excludeHardwareCheckbox = document.getElementById('exclude-hardware-checkbox');
@@ -22,12 +25,54 @@ export const setupChartControls = () => {
         });
     }
 
+    // Monthly range segmented control (12m | 24m | all)
+    wireSegmentedControl(
+        '[data-monthly-range]',
+        (btn) => btn.dataset.monthlyRange || 'all',
+        (range) => {
+            setMonthlyRange(range);
+            if (isChartAvailable()) renderMonthlyTrendsChart();
+        }
+    );
+
+    // Multi-dimension distribution panels (cost | time | genre)
+    wireSegmentedControl(
+        '[data-dist-dim]',
+        (btn) => btn.dataset.distDim || 'cost',
+        (dim) => {
+            document.querySelectorAll('[data-dist-panel]').forEach((panel) => {
+                panel.classList.toggle('hidden', panel.dataset.distPanel !== dim);
+            });
+            const chartKey = { cost: 'costDistribution', time: 'timeDistribution', genre: 'gameSort' }[dim];
+            const chart = chartKey ? getChart(chartKey) : null;
+            if (chart) requestAnimationFrame(() => chart.resize());
+        }
+    );
+
     // Physical cartridge cost mode for the price-time scatter chart
     if (physicalCostModeSelect) {
         physicalCostModeSelect.addEventListener('change', () => {
             if (isChartAvailable()) renderGameDistributionChart();
         });
     }
+    wireSegmentedControl(
+        '[data-scatter-mode]',
+        (btn) => (btn.dataset.scatterMode === 'actual' ? 'actual' : 'estimated'),
+        (mode) => {
+            if (physicalCostModeSelect) physicalCostModeSelect.value = mode;
+            if (isChartAvailable()) renderGameDistributionChart();
+        }
+    );
+
+    // Insights mode segmented control (rating | cph)
+    wireSegmentedControl(
+        '[data-insight-mode]',
+        (btn) => btn.dataset.insightMode || 'rating',
+        (mode) => {
+            setInsightsMode(mode);
+            if (isChartAvailable()) renderInsightsChart();
+        }
+    );
 
     // Monthly chart fullscreen
     if (fullscreenBtn && fullscreenModal) {

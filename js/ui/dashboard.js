@@ -29,8 +29,9 @@ export const calcKPIs = () => {
     const avgDramaTime = dramaCount > 0 ? totalDramaTime / dramaCount : 0;
     const passedCount = games.filter(g => g.status === 'passed').length;
     const fullyCompletedCount = games.filter(g => g.fullyCompleted === true).length;
+    const completionRate = gameCount > 0 ? Math.round((passedCount / gameCount) * 100) : 0;
 
-    return { totalActual, gameActual, hardwareActual, unfinishedCost, totalPlaytime, gameCount, avgPlaytime, costPerHour, dramaCount, totalDramaTime, avgDramaTime, passedCount, fullyCompletedCount };
+    return { totalActual, gameActual, hardwareActual, unfinishedCost, totalPlaytime, gameCount, avgPlaytime, costPerHour, dramaCount, totalDramaTime, avgDramaTime, passedCount, fullyCompletedCount, completionRate };
 };
 
 // --- Update KPI DOM Elements ---
@@ -54,6 +55,18 @@ export const updateDashboardKPIs = () => {
     setText('total-dramas', kpi.dramaCount);
     setText('total-drama-time', kpi.totalDramaTime.toFixed(2));
     setText('avg-drama-time', kpi.avgDramaTime.toFixed(2));
+    setText('kpi-completion-rate', `${kpi.completionRate}%`);
+    setText('header-record-count', `${items.length} 条记录`);
+
+    const completionCell = document.getElementById('kpi-completion-cell');
+    if (completionCell) {
+        const ratioText = `已通关 ${kpi.passedCount} / ${kpi.gameCount} 款`;
+        completionCell.title = ratioText;
+        completionCell.setAttribute('aria-label', `查看已通关游戏记录（${ratioText}）`);
+    }
+
+    const completionBar = document.getElementById('kpi-completion-bar');
+    if (completionBar) completionBar.style.width = `${kpi.completionRate}%`;
 
     // Hide both the currency symbol and the "/h" unit when there is no value,
     // otherwise the cell renders as "— /h".
@@ -77,20 +90,20 @@ export const updateKpiTooltips = () => {
         .slice(0, 10);
     const gameCostTooltip = document.getElementById('game-cost-tooltip');
     if (gameCostTooltip) {
-        gameCostTooltip.innerHTML = '<h3 class="font-bold mb-1">游戏支出 Top 10</h3><ul>' +
+        gameCostTooltip.innerHTML = '<h3 class="tip-title">游戏支出 Top 10</h3><ul>' +
             (topCost.length > 0
                 ? topCost.map(g => `<li class="flex justify-between gap-3"><span>${escapeHTML((g.name || '').substring(0, 18))}</span><strong>${formatCurrency(netCost(g))}</strong></li>`).join('')
-                : '<li class="text-stone-400">暂无记录</li>') + '</ul>';
+                : '<li class="tip-muted">暂无记录</li>') + '</ul>';
     }
 
     // Playtime top 10 (games only)
     const topPlay = [...games].filter(i => (i.playTime ?? 0) > 0).sort((a, b) => (b.playTime || 0) - (a.playTime || 0)).slice(0, 10);
     const playtimeTooltip = document.getElementById('playtime-tooltip');
     if (playtimeTooltip) {
-        playtimeTooltip.innerHTML = '<h3 class="font-bold mb-1">游玩时长 Top 10</h3><ul>' +
+        playtimeTooltip.innerHTML = '<h3 class="tip-title">游玩时长 Top 10</h3><ul>' +
             (topPlay.length > 0
                 ? topPlay.map(g => `<li class="flex justify-between gap-3"><span>${escapeHTML((g.name || '').substring(0, 18))}</span><strong>${(g.playTime || 0).toFixed(1)}h</strong></li>`).join('')
-                : '<li class="text-stone-400">暂无记录</li>') + '</ul>';
+                : '<li class="tip-muted">暂无记录</li>') + '</ul>';
     }
 
     // Cost per hour (most & least expensive)
@@ -103,10 +116,10 @@ export const updateKpiTooltips = () => {
     if (cphTooltip) {
         const row = (g) => `<li class="flex justify-between gap-3"><span>${escapeHTML((g.name || '').substring(0, 20))}</span><strong>${formatCurrency(g.cph)}/h</strong></li>`;
         cphTooltip.innerHTML = (gamesCph.length === 0
-            ? '<p class="text-stone-400">暂无有时长的付费游戏</p>'
-            : '<h3 class="font-bold mb-1">最高时间成本 Top 5</h3><ul>' +
+            ? '<p class="tip-muted">暂无有时长的付费游戏</p>'
+            : '<h3 class="tip-title">最高时间成本 Top 5</h3><ul>' +
                 mostExpensive.map(row).join('') +
-                '</ul><h3 class="font-bold mt-2 mb-1">最低时间成本 Top 5</h3><ul>' +
+                '</ul><h3 class="tip-title tip-divider">最低时间成本 Top 5</h3><ul>' +
                 cheapest.map(row).join('') + '</ul>');
     }
 
@@ -119,9 +132,9 @@ export const updateKpiTooltips = () => {
     const unfinishedTooltip = document.getElementById('unfinished-cost-tooltip');
     if (unfinishedTooltip) {
         let html = `<div class="grid grid-cols-2 gap-1 mb-2"><div>实体: <strong>${formatCurrency(unfinishedPhysical)}</strong></div><div>数字: <strong>${formatCurrency(unfinishedDigital)}</strong></div></div>`;
-        html += '<h3 class="font-bold mt-2 mb-1 border-t border-stone-200 pt-1">最贵未完成 Top 5</h3><ul>';
+        html += '<h3 class="tip-title tip-divider">最贵未完成 Top 5</h3><ul>';
         html += topUnfinished.map(g => `<li class="flex justify-between gap-3"><span>${escapeHTML((g.name || '').substring(0, 20))}</span><strong>${formatCurrency(netCost(g))}</strong></li>`).join('');
-        if (topUnfinished.length === 0) html += '<li class="text-stone-400">暂无记录</li>';
+        if (topUnfinished.length === 0) html += '<li class="tip-muted">暂无记录</li>';
         html += '</ul>';
         unfinishedTooltip.innerHTML = html;
     }
@@ -148,7 +161,7 @@ export const updateKpiTooltips = () => {
         let html = '<div class="grid grid-cols-3 gap-3">';
 
         // Left: 全成就 by platform
-        html += '<div><h3 class="font-bold mb-1 text-amber-600">全成就</h3>';
+        html += '<div><h3 class="tip-title tip-gold">全成就</h3>';
         const fcaPlatform = {};
         fullyCompletedGames.forEach(i => {
             const p = TYPE_TO_PLATFORM[i.type] || 'Other';
@@ -160,12 +173,12 @@ export const updateKpiTooltips = () => {
                 `<li class="flex justify-between"><span>${escapeHTML(platform)}</span><strong>${count}</strong></li>`
             ).join('') + '</ul>';
         } else {
-            html += '<p class="text-stone-400 text-xs">暂无</p>';
+            html += '<p class="tip-muted">暂无</p>';
         }
         html += '</div>';
 
         // Middle: 通关 by platform
-        html += '<div><h3 class="font-bold mb-1 text-emerald-600">通关</h3>';
+        html += '<div><h3 class="tip-title tip-success">通关</h3>';
         const passedPlatform = {};
         passedGames.forEach(i => {
             const p = TYPE_TO_PLATFORM[i.type] || 'Other';
@@ -177,17 +190,17 @@ export const updateKpiTooltips = () => {
                 `<li class="flex justify-between"><span>${escapeHTML(platform)}</span><strong>${count}</strong></li>`
             ).join('') + '</ul>';
         } else {
-            html += '<p class="text-stone-400 text-xs">暂无</p>';
+            html += '<p class="tip-muted">暂无</p>';
         }
         html += '</div>';
 
         // Right: 平台分布
-        html += '<div><h3 class="font-bold mb-1 text-sky-700">平台分布</h3>' +
+        html += '<div><h3 class="tip-title tip-primary">平台分布</h3>' +
             (sortedGameCount.length > 0
                 ? '<ul>' + sortedGameCount.map(([platform, count]) =>
                     `<li class="flex justify-between gap-3"><span>${escapeHTML(platform)}</span><strong>${count}</strong></li>`
                 ).join('') + '</ul>'
-                : '<p class="text-stone-400 text-xs">暂无</p>') +
+                : '<p class="tip-muted">暂无</p>') +
             '</div>';
 
         html += '</div>';
@@ -207,20 +220,20 @@ export const updateKpiTooltips = () => {
 
     const totalDramasTooltip = document.getElementById('total-dramas-tooltip');
     if (totalDramasTooltip) {
-        totalDramasTooltip.innerHTML = '<h3 class="font-bold mb-1">剧集分类统计</h3><ul>' +
+        totalDramasTooltip.innerHTML = '<h3 class="tip-title">剧集分类统计</h3><ul>' +
             (sortedDramaCount.length > 0
                 ? sortedDramaCount.map(([sort, count]) => `<li class="flex justify-between gap-3"><span>${escapeHTML(sort)}</span><strong>${count} 部</strong></li>`).join('')
-                : '<li class="text-stone-400">暂无记录</li>') + '</ul>';
+                : '<li class="tip-muted">暂无记录</li>') + '</ul>';
     }
 
     // Drama time top 10
     const topDramaTime = [...dramas].filter(i => (i.playTime ?? 0) > 0).sort((a, b) => (b.playTime || 0) - (a.playTime || 0)).slice(0, 10);
     const dramaTimeTooltip = document.getElementById('drama-time-tooltip');
     if (dramaTimeTooltip) {
-        dramaTimeTooltip.innerHTML = '<h3 class="font-bold mb-1">观剧时长 Top 10</h3><ul>' +
+        dramaTimeTooltip.innerHTML = '<h3 class="tip-title">观剧时长 Top 10</h3><ul>' +
             (topDramaTime.length > 0
                 ? topDramaTime.map(g => `<li class="flex justify-between gap-3"><span>${escapeHTML((g.name || '').substring(0, 18))}</span><strong>${(g.playTime || 0).toFixed(1)}h</strong></li>`).join('')
-                : '<li class="text-stone-400">暂无记录</li>') + '</ul>';
+                : '<li class="tip-muted">暂无记录</li>') + '</ul>';
     }
 };
 
@@ -235,107 +248,37 @@ export const setupKpiTooltips = () => {
 
     const tooltips = document.querySelectorAll('.kpi-tooltip');
     tooltips.forEach(tooltip => {
-        const trigger = tooltip.closest('.group');
+        const trigger = tooltip.closest('[data-kpi-filter]') || tooltip.closest('.group');
         if (!trigger) return;
 
-        const positionTooltip = () => {
-            // Measure while invisible — disable transition briefly to avoid flash.
-            // The tooltip is display:none until hover/focus so hidden boxes cannot
-            // widen the document; force it measurable for this synchronous pass.
-            const prevTransition = tooltip.style.transition;
-            const prevPointerEvents = tooltip.style.pointerEvents;
-            const prevDisplay = tooltip.style.display;
+        const showTooltip = () => {
             tooltip.style.display = 'block';
             tooltip.style.opacity = '0';
-            tooltip.style.transition = 'none';
-            tooltip.style.pointerEvents = 'none';
-
-            // Measure at each possible position
-            const aboveRect = getRectAt(tooltip, 'above');
-            const belowRect = getRectAt(tooltip, 'below');
-
+            const rect = trigger.getBoundingClientRect();
+            const tw = tooltip.offsetWidth;
+            const th = tooltip.offsetHeight;
             const vw = window.innerWidth;
             const vh = window.innerHeight;
-            const pad = 8; // px padding from viewport edge
+            const pad = 10;
 
-            // Decide vertical: prefer above unless it would overflow top
-            let useBelow = false;
-            if (aboveRect.top < pad) {
-                useBelow = true;
+            const left = Math.max(pad, Math.min(rect.left + rect.width / 2 - tw / 2, vw - tw - pad));
+            let top = rect.bottom + 8;
+            if (top + th > vh - pad) {
+                top = Math.max(pad, rect.top - th - 8);
             }
-            // If below would overflow bottom but above fits, stay above
-            if (belowRect.bottom > vh - pad && aboveRect.top >= pad) {
-                useBelow = false;
-            }
-            // Last resort: if both overflow, pick the one with more room
-            if (aboveRect.top < pad && belowRect.bottom > vh - pad) {
-                useBelow = (vh - belowRect.bottom) > (aboveRect.top);
-            }
-
-            // Decide horizontal: right-align if it overflows right edge
-            let useRight = false;
-            const targetRect = useBelow ? belowRect : aboveRect;
-            if (targetRect.right > vw - pad) {
-                useRight = true;
-            }
-            // But if left-aligned fits better than right-aligned...
-            // (only check if right-aligned would overflow left)
-            if (useRight) {
-                const rightRect = getRectAt(tooltip, useBelow ? 'below-right' : 'above-right');
-                if (rightRect.left < pad) {
-                    useRight = false; // keep left-aligned
-                }
-            }
-
-            // Apply classes
-            tooltip.classList.remove('kpi-tooltip-above', 'kpi-tooltip-below', 'kpi-tooltip-right');
-            tooltip.classList.add(useBelow ? 'kpi-tooltip-below' : 'kpi-tooltip-above');
-            if (useRight) tooltip.classList.add('kpi-tooltip-right');
-
-            // Restore transition (CSS :hover/:focus-within handles opacity)
-            tooltip.style.transition = prevTransition;
-            tooltip.style.pointerEvents = prevPointerEvents;
-            tooltip.style.display = prevDisplay;
-            tooltip.style.opacity = '';
+            tooltip.style.left = `${left}px`;
+            tooltip.style.top = `${top}px`;
+            tooltip.style.opacity = '1';
         };
 
-        trigger.addEventListener('mouseenter', positionTooltip);
-        // Keyboard users get the same edge-aware placement through focus.
-        trigger.addEventListener('focusin', positionTooltip);
+        const hideTooltip = () => {
+            tooltip.style.opacity = '0';
+            tooltip.style.display = 'none';
+        };
+
+        trigger.addEventListener('mouseenter', showTooltip);
+        trigger.addEventListener('mouseleave', hideTooltip);
+        trigger.addEventListener('focusin', showTooltip);
+        trigger.addEventListener('focusout', hideTooltip);
     });
 };
-
-// Helper: simulate tooltip position and return its bounding rect
-function getRectAt(tooltip, position) {
-    // Save current classes
-    const hadAbove = tooltip.classList.contains('kpi-tooltip-above');
-    const hadBelow = tooltip.classList.contains('kpi-tooltip-below');
-    const hadRight = tooltip.classList.contains('kpi-tooltip-right');
-
-    tooltip.classList.remove('kpi-tooltip-above', 'kpi-tooltip-below', 'kpi-tooltip-right');
-
-    switch (position) {
-        case 'above':
-            tooltip.classList.add('kpi-tooltip-above');
-            break;
-        case 'below':
-            tooltip.classList.add('kpi-tooltip-below');
-            break;
-        case 'above-right':
-            tooltip.classList.add('kpi-tooltip-above', 'kpi-tooltip-right');
-            break;
-        case 'below-right':
-            tooltip.classList.add('kpi-tooltip-below', 'kpi-tooltip-right');
-            break;
-    }
-
-    const rect = tooltip.getBoundingClientRect();
-
-    // Restore
-    tooltip.classList.remove('kpi-tooltip-above', 'kpi-tooltip-below', 'kpi-tooltip-right');
-    if (hadAbove) tooltip.classList.add('kpi-tooltip-above');
-    if (hadBelow) tooltip.classList.add('kpi-tooltip-below');
-    if (hadRight) tooltip.classList.add('kpi-tooltip-right');
-
-    return rect;
-}

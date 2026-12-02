@@ -1,6 +1,7 @@
 import { items } from '../core/state.js';
+import { ANTD_CHART_COLORS } from '../config/constants.js';
 import { hashCode, renderStars, escapeHTML } from '../core/utils.js';
-import { createExternalTooltip, renderOrUpdateChart, setChartEmptyState } from './setup.js';
+import { createExternalTooltip, renderDistributionRanking, renderOrUpdateChart, setChartEmptyState } from './setup.js';
 
 export const renderGameSortChart = () => {
     const itemsWithSort = items.filter(i => i.type !== 'hardware' && i.sort && i.playTime > 0);
@@ -13,7 +14,14 @@ export const renderGameSortChart = () => {
     const sortedData = Object.entries(timeBySort).sort((a, b) => b[1] - a[1]);
     const labels = sortedData.map(d => d[0]);
     const data = sortedData.map(d => d[1]);
-    const backgroundColors = labels.map(label => `hsl(${hashCode(label) % 360}, 30%, 55%)`);
+    const palette = ANTD_CHART_COLORS.genrePalette;
+    const colorByLabel = Object.fromEntries(
+        labels.map((label, idx) => [
+            label,
+            palette[(Math.abs(hashCode(label)) + idx) % palette.length],
+        ])
+    );
+    const backgroundColors = labels.map(label => colorByLabel[label]);
 
     const el = document.getElementById('game-sort-chart');
     if (!el) return;
@@ -22,19 +30,30 @@ export const renderGameSortChart = () => {
         ? `游戏与剧集类型分布饼图：${labels.map(label => label.replace(/^📺 /, '')).join('、')}`
         : '游戏与剧集类型分布饼图：暂无数据');
 
+    const totalHours = data.reduce((sum, v) => sum + v, 0);
+    renderDistributionRanking({
+        centerValueId: 'dist-center-value-genre',
+        rankListId: 'dist-rank-list-genre',
+        entries: sortedData,
+        absTotal: totalHours,
+        totalText: `${totalHours.toFixed(1)}h`,
+        formatValue: (v) => `${v.toFixed(1)}h`,
+        getColor: (label) => colorByLabel[label] || '#1677ff',
+    });
+
     // No `view` argument needed: the tooltip formatter reads `items` (a live
     // import from state.js) and `dataset.data`, never a captured local.
     renderOrUpdateChart('gameSort', el, {
         type: 'doughnut',
         data: {
             labels,
-            datasets: [{ data, backgroundColor: backgroundColors, hoverOffset: 4 }]
+            datasets: [{ data, backgroundColor: backgroundColors, borderColor: '#ffffff', borderWidth: 2, hoverOffset: 5 }]
         },
         options: {
             rotation: 0,
             responsive: true,
             maintainAspectRatio: false,
-            cutout: '60%',
+            cutout: '66%',
             plugins: {
                 legend: { display: false },
                 tooltip: {
@@ -55,8 +74,8 @@ export const renderGameSortChart = () => {
                             .sort((a, b) => (b.playTime || 0) - (a.playTime || 0))
                             .slice(0, 3);
 
-                        let html = `<div class="font-bold text-base mb-2 border-b border-stone-200 pb-1 flex justify-between"><span>${escapeHTML(label)}</span><span>${value.toFixed(1)}h (${percentage}%)</span></div>`;
-                        html += `<h4 class="font-semibold mt-2 mb-1">该类型时长 Top 3</h4><ul class="text-sm">`;
+                        let html = `<div class="tip-head"><span>${escapeHTML(label)}</span><span>${value.toFixed(1)}h (${percentage}%)</span></div>`;
+                        html += `<h4 class="tip-title">该类型时长 Top 3</h4><ul class="text-sm">`;
                         topItems.forEach(item => {
                             html += `<li class="flex justify-between my-1"><span>${escapeHTML((item.name || '').substring(0, 15))}</span><span class="flex items-center"><strong>${(item.playTime || 0).toFixed(1)}h</strong>${renderStars(item.rating)}</span></li>`;
                         });

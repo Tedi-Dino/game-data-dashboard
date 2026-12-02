@@ -182,7 +182,7 @@ export const setupPlayNextModal = () => {
         }
         if (aiRecommendationsList) {
             aiRecommendationsList.classList.remove('hidden');
-            aiRecommendationsList.innerHTML = '<div class="flex justify-center items-center h-24"><p id="ai-loading-text" class="text-stone-500 animate-pulse">🤖 正在向 AI 咨询中，请稍候…（已等待 0 秒）</p></div>';
+            aiRecommendationsList.innerHTML = '<div class="flex justify-center items-center h-24"><p id="ai-loading-text" class="play-next-muted animate-pulse">🤖 正在向 AI 咨询中，请稍候…（已等待 0 秒）</p></div>';
         }
 
         elapsedTimer = setInterval(() => {
@@ -231,7 +231,7 @@ export const setupPlayNextModal = () => {
                     })
                     .join('');
             } else {
-                aiRecommendationsList.innerHTML = '<p class="text-stone-500 text-center py-6">AI 暂时没有找到合适的推荐。</p>';
+                aiRecommendationsList.innerHTML = '<p class="play-next-muted text-center py-6">AI 暂时没有找到合适的推荐。</p>';
             }
         } catch (error) {
             if (mySeq !== requestSeq) return;

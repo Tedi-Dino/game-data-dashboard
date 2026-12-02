@@ -74,9 +74,9 @@ export const setupOnThisDay = () => {
 
                     const gameListHtml = topGames.map(g => {
                         const icon = g.type === 'drama' ? '📺' : '🎮';
-                        return `<p class="text-lg font-semibold text-stone-900 truncate">${icon} ${escapeHTML(g.name || '')}</p>`;
+                        return `<p class="otd-item">${icon} ${escapeHTML(g.name || '')}</p>`;
                     }).join('');
-                    htmlContent += `<div class="py-3 border-b border-stone-200 last:border-b-0"><p class="text-stone-500 text-sm">${year}年 ${monthString}，你可能在体验：</p><div class="mt-2 space-y-1">${gameListHtml}</div></div>`;
+                    htmlContent += `<div class="otd-year-block"><p class="otd-year-heading">${year}年 ${monthString}，你可能在体验：</p><div class="space-y-1">${gameListHtml}</div></div>`;
                 }
             });
 

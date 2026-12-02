@@ -29,7 +29,7 @@ const setBanner = (message, tone) => {
     const banner = document.getElementById('data-load-error');
     if (!banner) return;
     banner.textContent = message;
-    banner.className = tone === 'warn' ? 'text-amber-600 font-medium' : 'text-red-600 font-medium';
+    banner.className = tone === 'warn' ? 'status-warn-text' : 'status-error-text';
     banner.classList.remove('hidden');
 };
 

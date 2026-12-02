@@ -17,12 +17,16 @@ import { renderTimeDistributionChart } from './charts/time-distribution.js';
 import { renderGameSortChart } from './charts/game-sort.js';
 import { renderGameDistributionChart } from './charts/game-distribution.js';
 import { renderMonthlyTrendsChart } from './charts/monthly-trends.js';
+import { renderAnnualTrendsChart } from './charts/annual-trends.js';
+import { renderInsightsChart } from './charts/insights-chart.js';
 
 // UI
 import { updateAuthUI } from './ui/auth.js';
 import { closeModal, showAlert, showToast } from './ui/modals.js';
 import { setupFab } from './ui/fab.js';
 import { updateDashboardKPIs, updateKpiTooltips, setupKpiTooltips } from './ui/dashboard.js';
+import { setupScreenPager } from './ui/screen-pager.js';
+import { setupHighlights, renderHighlights } from './ui/highlights.js';
 import {
     renderItemsList, setupSortHeaders, setupListSearch,
     setupDetailColsToggle, setupItemsTableClick, setupListFilterBar,
@@ -62,6 +66,8 @@ const CHART_RENDERERS = {
     scatter: renderGameDistributionChart,
     monthly: renderMonthlyTrendsChart,
     genre: renderGameSortChart,
+    annual: renderAnnualTrendsChart,
+    insights: renderInsightsChart,
 };
 
 // Accepts a precomputed Steam hash so updateDashboard only stringifies it once
@@ -104,6 +110,7 @@ const updateDashboard = () => {
     clearSkeleton();
     updateDashboardKPIs();
     updateKpiTooltips();
+    renderHighlights();
 
     // Only re-render charts if data actually changed
     const steamHash = getSteamPlaytimeHash();
@@ -241,6 +248,8 @@ const initApp = () => {
     document.getElementById('logout-btn')?.addEventListener('click', signOutUser);
 
     // UI modules
+    setupScreenPager();
+    setupHighlights();
     setupFab();
     setupItemForm();
     setupCSVHandlers();
@@ -325,7 +334,7 @@ const initApp = () => {
                 steamSyncStatus.textContent = '';
                 const textNode = document.createTextNode(`Steam: 上次同步 ${formatted}, 匹配 ${matched} 款, `);
                 const link = document.createElement('span');
-                link.className = 'text-amber-600 cursor-pointer underline show-unmatched';
+                link.className = 'steam-unmatched-link show-unmatched';
                 link.textContent = `${unmatched} 款未同步`;
                 steamSyncStatus.appendChild(textNode);
                 steamSyncStatus.appendChild(link);
@@ -371,11 +380,6 @@ const initApp = () => {
     setupFirestoreListener();
     setupMetadataListener();
     setupSteamPlaytimeListener(scheduleDashboardUpdate);
-
-    // Card entrance animations (cap delay for snappy feel)
-    document.querySelectorAll('.card-animation').forEach((card, index) => {
-        card.style.animationDelay = `${Math.min((index + 1) * 60, 400)}ms`;
-    });
 
     // Auth state observer -- registered after DOM is ready
     onAuthStateChanged(auth, (user) => {

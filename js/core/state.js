@@ -44,3 +44,5 @@ export const setChart = (name, chartInstance) => { _charts[name] = chartInstance
 export const removeChart = (name) => { delete _charts[name]; };
 
 export const getChart = (name) => _charts[name] || null;
+
+export const getAllCharts = () => Object.values(_charts).filter(Boolean);

@@ -152,15 +152,15 @@ export const renderGameDistributionChart = () => {
                         const meta = PLATFORM_META.find(p => p.type === pt.type);
                         const platformLabel = meta?.label || TIME_LABEL_BY_TYPE[pt.type] || '其他';
                         const platformColor = PLATFORM_COLORS[meta?.colorKey] || '#9ca3af';
-                        let html = `<div class="font-bold text-base mb-1">${icon} ${escapeHTML(pt.name || '')}</div>` +
-                            `<div class="text-xs text-stone-500 mb-1"><span class="inline-block w-2 h-2 rounded-full mr-1 align-middle" style="background-color:${platformColor}"></span>${escapeHTML(platformLabel)}</div>` +
+                        let html = `<div class="tip-head">${icon} ${escapeHTML(pt.name || '')}</div>` +
+                            `<div class="tip-meta"><span class="tip-dot" style="background-color:${platformColor}"></span>${escapeHTML(platformLabel)}</div>` +
                             `<div class="text-sm">时长: <strong>${pt.x.toFixed(1)}h</strong></div>` +
                             `<div class="text-sm">${pt.isEstimatedCost ? '估算净花费' : '实际净花费'}: <strong>${formatCurrency(pt.y)}</strong></div>`;
                         if (pt.sellPrice > 0) {
-                            html += `<div class="text-xs text-stone-500">购入 ${formatCurrency(pt.purchasePrice)} - 回血 ${formatCurrency(pt.sellPrice)}</div>`;
+                            html += `<div class="tip-muted">购入 ${formatCurrency(pt.purchasePrice)} - 回血 ${formatCurrency(pt.sellPrice)}</div>`;
                         }
                         if (pt.remarks) {
-                            html += `<div class="text-xs text-amber-600 mt-1">📝 ${escapeHTML(pt.remarks)}</div>`;
+                            html += `<div class="tip-note">📝 ${escapeHTML(pt.remarks)}</div>`;
                         }
                         if (stars) html += `<div class="text-sm mt-1">${stars}</div>`;
                         return html;

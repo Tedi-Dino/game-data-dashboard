@@ -22,9 +22,7 @@ const closeItemModalAndReturnToList = () => {
  * Switch between game and drama mode in the form.
  */
 
-const ACTIVE_MODE_CLASS = 'bg-amber-600 text-white';
-const INACTIVE_MODE_CLASS = 'text-stone-600 hover:bg-stone-200';
-const BASE_MODE_CLASS = 'mode-btn flex-1 px-3 py-1.5 font-medium rounded-md transition-colors cursor-pointer';
+const BASE_MODE_CLASS = 'mode-btn flex-1 px-3 py-1.5 font-medium';
 
 // Values typed in game mode are restored when the user toggles to 剧集 and back.
 // Cleared whenever a fresh add/edit form is opened.
@@ -57,11 +55,11 @@ export const setFormMode = (mode) => {
     if (formMode) formMode.value = mode;
 
     if (modeGameBtn) {
-        modeGameBtn.className = `${BASE_MODE_CLASS} ${isDrama ? INACTIVE_MODE_CLASS : ACTIVE_MODE_CLASS}`;
+        modeGameBtn.className = BASE_MODE_CLASS;
         modeGameBtn.setAttribute('aria-pressed', String(!isDrama));
     }
     if (modeDramaBtn) {
-        modeDramaBtn.className = `${BASE_MODE_CLASS} ${isDrama ? ACTIVE_MODE_CLASS : INACTIVE_MODE_CLASS}`;
+        modeDramaBtn.className = BASE_MODE_CLASS;
         modeDramaBtn.setAttribute('aria-pressed', String(isDrama));
     }
     if (gameFields) gameFields.classList.toggle('hidden', isDrama);

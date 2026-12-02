@@ -6,6 +6,7 @@ import {
 import { TYPE_MAP, FROM_MAP, STATUS_MAP } from '../config/constants.js';
 import { openModal, closeModal } from './modals.js';
 import { isAdmin } from './auth.js';
+import { syncPressedButtons, wireSegmentedControl } from './dom-helpers.js';
 import { setFormMode, resetFormModeMemory, updateResellFieldsVisibility } from './item-form.js';
 import {
     KPI_FILTERS, sortItems, matchesSearch, paginateItems, formatHours,
@@ -18,16 +19,17 @@ import {
 const renderSteamSource = (item) => {
     const icon = (names, tone, label) =>
         `<span class="steam-source ${tone}" title="${label}" aria-label="${label}"><i class="fas ${names}" aria-hidden="true"></i></span>`;
-    if (item.type !== 'steam') return icon('fa-minus', 'text-stone-300', '非 Steam');
-    if (!item.steam_app_id) return icon('fa-cloud-slash', 'text-stone-400', '未绑定 Steam');
-    if (item.steam_override === false) return icon('fa-cloud-arrow-down', 'text-amber-600', '本地数据');
-    return icon('fa-cloud', 'text-emerald-600', 'Steam 同步数据');
+    if (item.type !== 'steam') return icon('fa-minus', 'steam-source--none', '非 Steam');
+    if (!item.steam_app_id) return icon('fa-cloud-slash', 'steam-source--unbound', '未绑定 Steam');
+    if (item.steam_override === false) return icon('fa-cloud-arrow-down', 'steam-source--local', '本地数据');
+    return icon('fa-cloud', 'steam-source--synced', 'Steam 同步数据');
 };
 
 let detailColsExpanded = false;
 let currentPage = 1;
 let pageSize = 50;
 let activeFilterKey = null;
+let activeStatusFilter = 'all';
 
 export const getListPageSize = () => pageSize;
 export const getActiveListFilterKey = () => activeFilterKey;
@@ -35,6 +37,10 @@ export const resetListPage = () => { currentPage = 1; };
 export const setListPageSize = (value) => {
     pageSize = Number(value) >= 0 ? Number(value) : 50;
     currentPage = 1;
+};
+
+const syncStatusFilterButtons = () => {
+    syncPressedButtons('[data-list-status]', (btn) => (btn.dataset.listStatus || 'all') === activeStatusFilter);
 };
 
 /**
@@ -47,9 +53,19 @@ export const setListFilter = (key) => {
     updateFilterBar();
 };
 
+export const setListStatusFilter = (status) => {
+    const allowed = new Set(['all', 'playing', 'passed', 'backlog', 'abandoned']);
+    activeStatusFilter = allowed.has(status) ? status : 'all';
+    currentPage = 1;
+    syncStatusFilterButtons();
+    updateFilterBar();
+};
+
 export const clearListFilter = () => {
     activeFilterKey = null;
+    activeStatusFilter = 'all';
     currentPage = 1;
+    syncStatusFilterButtons();
     updateFilterBar();
 };
 
@@ -57,9 +73,11 @@ const updateFilterBar = () => {
     const bar = document.getElementById('list-filter-bar');
     const label = document.getElementById('list-filter-label');
     if (!bar) return;
-    const filter = activeFilterKey ? KPI_FILTERS[activeFilterKey] : null;
-    bar.classList.toggle('is-visible', Boolean(filter));
-    if (label) label.textContent = filter ? filter.label : '';
+    const parts = [];
+    if (activeFilterKey && KPI_FILTERS[activeFilterKey]) parts.push(KPI_FILTERS[activeFilterKey].label);
+    if (activeStatusFilter !== 'all') parts.push(STATUS_MAP[activeStatusFilter] || activeStatusFilter);
+    bar.classList.toggle('is-visible', parts.length > 0);
+    if (label) label.textContent = parts.join(' + ');
 };
 
 const updateSearchClearButton = () => {
@@ -130,6 +148,9 @@ export const renderItemsList = () => {
     const loading = items.length === 0 && document.body.classList.contains('skeleton-loading');
 
     let filtered = filter ? items.filter(filter.predicate) : [...items];
+    if (activeStatusFilter !== 'all') {
+        filtered = filtered.filter(item => item.status === activeStatusFilter);
+    }
     filtered = filtered.filter(item => matchesSearch(item, term, detailColsExpanded));
     const sorted = sortItems(filtered, sortConfig);
     const pageData = paginateItems(sorted, currentPage, pageSize);
@@ -168,11 +189,11 @@ export const renderItemsList = () => {
         const cost = netCost(item);
         const cph = item.playTime > 0 ? cost / item.playTime : null;
         const costNote = isUnsoldPhysical(item)
-            ? `<span class="ml-1 text-xs text-amber-700">${escapeHTML(effectiveRemarks(item))}</span>`
+            ? `<span class="ant-estimate-note">${escapeHTML(effectiveRemarks(item))}</span>`
             : '';
 
         const row = document.createElement('tr');
-        const baseClass = 'border-b border-stone-200 hover:bg-stone-100 cursor-pointer';
+        const baseClass = 'items-table-row';
         const statusClass = item.status && item.status !== 'empty' ? `status-${item.status}-row` : '';
         const classes = [baseClass];
         if (item.fullyCompleted) classes.push('achievement-gold-row');
@@ -203,7 +224,7 @@ export const renderItemsList = () => {
             <td class="px-4 py-3 whitespace-nowrap num">${cph != null && Number.isFinite(cph) ? formatCurrency(cph) : '/'}</td>
             <td class="px-4 py-3 whitespace-nowrap ${detailClass}">${escapeHTML(FROM_MAP[item.from]) || '/'}</td>
             <td class="px-4 py-3 whitespace-nowrap ${detailClass}">${escapeHTML(TYPE_MAP[item.type] || item.type) || '/'}</td>
-            <td class="px-4 py-3 whitespace-nowrap">${escapeHTML(STATUS_MAP[item.status]) || '/'}</td>`;
+            <td class="px-4 py-3 whitespace-nowrap"><span class="ant-status-tag ${item.fullyCompleted ? 'status-platinum' : `status-${item.status || 'empty'}`}">${escapeHTML(STATUS_MAP[item.status]) || '/'}</span></td>`;
         tbody.appendChild(row);
     });
 };
@@ -324,8 +345,17 @@ export const setupDetailColsToggle = () => {
     });
 };
 
-/** Setup KPI filter chip + pagination controls. */
+/** Setup KPI filter chip + status filter tabs + pagination controls. */
 export const setupListFilterBar = () => {
+    wireSegmentedControl(
+        '[data-list-status]',
+        (btn) => btn.dataset.listStatus || 'all',
+        (status) => {
+            setListStatusFilter(status);
+            renderItemsList();
+        }
+    );
+
     const clearBtn = document.getElementById('clear-list-filter-btn');
     if (!clearBtn) return;
     clearBtn.addEventListener('click', () => {
@@ -471,15 +501,16 @@ export const handleEditItem = (fbId) => {
  * Open the detail table, optionally filtered from a KPI card.
  * Shared by the "查看数据详情" button and the clickable KPI metrics.
  */
-export const openListModal = (filterKey = null, { resetSort = true } = {}) => {
+export const openListModal = (filterKey = null, { resetSort = true, status = 'all', search = '' } = {}) => {
     const listModal = document.getElementById('list-modal');
     if (!listModal) return;
     const title = document.getElementById('list-modal-title');
     const searchInput = document.getElementById('list-search-input');
     if (title) title.textContent = '数据详情';
-    if (searchInput) searchInput.value = '';
+    if (searchInput) searchInput.value = search || '';
     if (resetSort) setSortConfig('_default', 'desc');
     setListFilter(filterKey);
+    setListStatusFilter(status);
     renderItemsList();
     updateSortHeaders();
     openModal(listModal);

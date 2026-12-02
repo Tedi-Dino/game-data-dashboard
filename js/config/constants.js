@@ -101,29 +101,60 @@ export const FROM_MAP = {
     purchase: '购买', free: '免费', friend: '赠送', subscription: '订阅'
 };
 
-// STATUS_MAP (values unchanged — previously written as \uXXXX escapes)
+// STATUS_MAP (values unchanged)
 export const STATUS_MAP = {
     playing: '进行中', backlog: '待玩', passed: '已完成',
     abandoned: '已放弃', empty: '空'
 };
 
-// PLATFORM_COLORS (unchanged)
+// Unified status metadata for highlights bar, tags, and drama display labels
+export const STATUS_META = [
+    { key: 'playing', label: '进行中', dramaLabel: '在追', color: '#52c41a' },
+    { key: 'passed', label: '已通关', dramaLabel: '已看完', color: '#1677ff' },
+    { key: 'backlog', label: '待玩', dramaLabel: '待看', color: '#faad14' },
+    { key: 'abandoned', label: '已放弃', dramaLabel: '弃剧', color: '#ff4d4f' },
+];
+
+export const DRAMA_STATUS_MAP = Object.fromEntries(
+    STATUS_META.map((s) => [s.key, s.dramaLabel]).concat([['empty', '空']])
+);
+
+// Central Ant Design 5 / AntV BI chart palette
+export const ANTD_CHART_COLORS = {
+    primary: '#1677ff',
+    primaryFill: 'rgba(22, 119, 255, 0.08)',
+    cyan: '#13c2c2',
+    green: '#52c41a',
+    gold: '#faad14',
+    purple: '#722ed1',
+    magenta: '#eb2f96',
+    orange: '#fa8c16',
+    geekblue: '#2f54eb',
+    red: '#ff4d4f',
+    neutral: '#bfbfbf',
+    genrePalette: [
+        '#1677ff', '#13c2c2', '#52c41a', '#faad14', '#722ed1',
+        '#eb2f96', '#fa8c16', '#2f54eb', '#08979c', '#a0d911',
+    ],
+};
+
+// PLATFORM_COLORS (Ant Design 5 / AntV BI qualitative palette)
 export const PLATFORM_COLORS = {
-    hardware: '#b0a498',
-    switch_physical: '#d89888',
-    switch_digital: '#e8c8b0',
-    steam: '#8abcd8',
-    epic: '#d8ccc0',
-    ubi: '#bcb4d4',
-    gog: '#d0a8c0',
-    ps: '#8ca8c8',
-    xbox: '#8cbc98',
-    ms: '#8cbc98',
-    appstore: '#a0a8b4',
-    googleplay: '#90c0a8',
-    emulator: '#d8c898',
-    other: '#c0b8b0',
-    drama: '#d8a8b8'
+    hardware: '#8c8c8c',
+    switch_physical: '#ff4d4f',
+    switch_digital: '#fa8c16',
+    steam: '#1677ff',
+    epic: '#595959',
+    ubi: '#722ed1',
+    gog: '#eb2f96',
+    ps: '#2f54eb',
+    xbox: '#52c41a',
+    ms: '#52c41a',
+    appstore: '#13c2c2',
+    googleplay: '#73d13d',
+    emulator: '#faad14',
+    other: '#bfbfbf',
+    drama: '#f759ab'
 };
 
 // --- Per-type lookups -------------------------------------------------------

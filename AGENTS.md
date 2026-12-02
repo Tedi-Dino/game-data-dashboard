@@ -121,25 +121,29 @@ asserts admin UID, AI prompt, and Steam ID consistency across them.
 
 ## Design System
 
-The page uses a fog-white base (`#f4f6f4`) with a sage accent (`#527b65`).
-Platform colors are muted pastels derived from brand colors; see
-`js/config/constants.js` (`PLATFORM_COLORS`) and `design.md`.
+The page uses the **Ant Design 5 Default Light** palette (`#f5f5f5` layout canvas,
+`#ffffff` cards with `1px #f0f0f0` borders, `#1677ff` primary accent).
+Platform colors follow the AntV / Ant Design 5 BI palette; see
+`js/config/constants.js` (`PLATFORM_COLORS`, `ANTD_CHART_COLORS`, `STATUS_META`)
+and `design.md`.
 
-Desktop overview (>= 1280px) is the restored six-column, two-row dashboard:
-row 1 is `消费总览` + `消费、时间与爱好统计` (three rings) + `价格-时间分布`;
-row 2 is `游戏时长总览` + `剧集时长总览` + `月度消费与时间统计`. Both rows are
-`50fr` shares of the viewport, so the page fits without scrolling down to
-1280x720; a short-screen media query tightens the KPI cards so they never push
-a row taller than its share. Phones (< 768px) keep the compact single-column
-layout, and 768-1279px stacks the charts full width below the KPI row.
+Desktop overview (>= 1280px) uses a discrete two-screen paged layout locked to
+`100dvh` (animated GPU `transform` + `opacity` slide between Screen 1 and
+Screen 2 via header Segmented buttons, right-side `.page-rail`, wheel, or
+keyboard `PageUp/PageDown/↑/↓`, with zero vertical overflow down to `1280x720`):
+- Screen 1 (`#screen-1`): 3 KPI cards (`消费总览`, `游戏进度与时长`, `剧集与通关率`)
+  above `月度消费与时间统计` (7 cols) and `当前动态与状态分布` (5 cols).
+- Screen 2 (`#screen-2`): 2×2 grid of `多维结构分布` (doughnut + ranked progress),
+  `价格 - 时间性价比分布`, `年度消费与投入时长对比`, and `评分分布与平台性价比`.
+Below 1280px, sections stack naturally in a responsive vertical flow.
 
 Chart conventions:
 
 - Trend lines use `pointRadius: 0`.
-- The scatter chart uses a misty cyan tint gradient, white-bordered points, and
-  glow halos for high-rated games.
-- Cards and controls should stay consistent with the existing compact dashboard
-  style.
+- The scatter chart uses a subtle `#1677ff` tint gradient, white-bordered points,
+  and glow halos for high-rated games.
+- Cards and controls follow Ant Design 5 component styling (Statistic, Segmented,
+  Switch, Tag, Popover tooltips, and FloatButton speed-dial).
 
 ## Architecture
 
@@ -147,7 +151,7 @@ Chart conventions:
 js/
 ├── config/
 │   ├── firebase.js        # Firebase app/auth/firestore/functions init
-│   └── constants.js       # Admin UIDs, platform colors, maps, chart ranges
+│   └── constants.js       # Admin UIDs, platform/AntD colors, status/map metadata
 ├── core/
 │   ├── cache.js           # IndexedDB cache for instant first render
 │   ├── state.js           # Central mutable state: items, sortConfig, charts
@@ -156,16 +160,21 @@ js/
 │   ├── firestore.js       # onSnapshot listener, CRUD, bulk CSV replace
 │   ├── csv.js             # CSV import/export
 │   ├── steam.js           # Steam callable wrapper + metadata listener
-│   └── recommendations.js # AI recommendations via Cloud Function/fallback
+│   └── recommendations.js # AI recommendations via Firebase AI Logic
 ├── charts/
-│   ├── setup.js
+│   ├── setup.js           # Chart.js AntD defaults, tooltip factory, rank renderer
 │   ├── cost-distribution.js
 │   ├── time-distribution.js
 │   ├── game-sort.js
 │   ├── game-distribution.js
-│   └── monthly-trends.js
+│   ├── monthly-trends.js
+│   ├── annual-trends.js
+│   └── insights-chart.js
 ├── ui/
 │   ├── auth.js
+│   ├── dom-helpers.js     # Shared Segmented control & pressed-state helpers
+│   ├── screen-pager.js    # Desktop discrete two-screen animated pager
+│   ├── highlights.js      # Screen 1 status distribution & live item highlights
 │   ├── dashboard.js
 │   ├── modals.js
 │   ├── item-form.js

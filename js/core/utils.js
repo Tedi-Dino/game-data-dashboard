@@ -100,8 +100,8 @@ export const renderStars = (rating, withMargin = true) => {
     const fullStars = Math.floor(clamped / 2);
     const hasHalf = (clamped % 2) >= 1;
     const emptyStars = 5 - fullStars - (hasHalf ? 1 : 0);
-    const halfStarHtml = '<span style="position:relative;display:inline-block;width:1em"><span style="position:absolute;overflow:hidden;width:50%">★</span><span style="color:#d4d4d8">★</span></span>';
-    return `<span class="text-yellow-400 ${margin}">${SOLID_STAR.repeat(fullStars)}${hasHalf ? halfStarHtml : ''}${'<span style="color:#d4d4d8">' + SOLID_STAR.repeat(emptyStars) + '</span>'}</span>`;
+    const halfStarHtml = '<span style="position:relative;display:inline-block;width:1em"><span style="position:absolute;overflow:hidden;width:50%">★</span><span style="color:#d9d9d9">★</span></span>';
+    return `<span class="rating-stars ${margin}">${SOLID_STAR.repeat(fullStars)}${hasHalf ? halfStarHtml : ''}${'<span style="color:#d9d9d9">' + SOLID_STAR.repeat(emptyStars) + '</span>'}</span>`;
 };
 
 export const renderStarsForTable = (rating) => {

@@ -21,8 +21,8 @@ let auth, db, functions, appCheck = null, ai = null;
 const showInitFailure = () => {
     // Insert error overlay instead of destroying the entire body
     const overlay = document.createElement('div');
-    overlay.className = 'fixed inset-0 z-[9999] flex items-center justify-center bg-stone-100';
-    overlay.innerHTML = '<div class="text-stone-900 text-center p-8 bg-white rounded-xl shadow-lg max-w-md"><h2 class="text-xl font-bold mb-2">初始化失败</h2><p class="text-stone-600">Firebase 初始化失败，请检查网络连接和配置后刷新页面。</p></div>';
+    overlay.className = 'fixed inset-0 z-[9999] flex items-center justify-center bg-neutral-100';
+    overlay.innerHTML = '<div class="text-neutral-900 text-center p-8 bg-white rounded-lg shadow-lg max-w-md"><h2 class="text-xl font-semibold mb-2">初始化失败</h2><p class="text-neutral-600">Firebase 初始化失败，请检查网络连接和配置后刷新页面。</p></div>';
     document.body.appendChild(overlay);
 };
 

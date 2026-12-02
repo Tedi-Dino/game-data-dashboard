@@ -1,6 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync, statSync } from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+import { ANTD_CHART_COLORS, STATUS_META, DRAMA_STATUS_MAP } from '../../js/config/constants.js';
 
 import {
     isGameItem, isDramaItem, getSortValue, sortItems, getSearchableText,
@@ -8,6 +12,8 @@ import {
     validateItemFormData,
 } from '../../js/ui/table-utils.js';
 import { CHART_FIELDS, buildChartSignature, buildItemsHash } from '../../js/ui/chart-signature.js';
+import { buildAnnualData } from '../../js/charts/annual-trends.js';
+import { buildRatingDistribution, buildPlatformCph } from '../../js/charts/insights-chart.js';
 
 const read = (path) => readFileSync(new URL(path, import.meta.url), 'utf8');
 
@@ -172,12 +178,42 @@ test('validateItemFormData: catches duplicate ids, negative playtime, and invali
 // --- Chart signatures -------------------------------------------------------
 
 test('chart signatures: every chart declares the fields used for invalidation', () => {
-    for (const name of ['cost', 'time', 'scatter', 'monthly', 'genre']) {
+    for (const name of ['cost', 'time', 'scatter', 'monthly', 'genre', 'annual', 'insights']) {
         assert.ok(Array.isArray(CHART_FIELDS[name]));
         assert.ok(CHART_FIELDS[name].length > 0);
     }
     assert.ok(CHART_FIELDS.monthly.includes('steam_app_id'));
     assert.ok(CHART_FIELDS.monthly.includes('steam_override'));
+});
+
+test('annual & insights helpers: aggregate yearly spend/hours and rating/platform CPH cleanly', () => {
+    const sample = [
+        game({ id: 'g1', type: 'steam', from: 'purchase', purchasePrice: 200, playTime: 20, rating: 9, purchaseDate: '2024-03-01', passDate: '2024-04-01', status: 'passed' }),
+        game({ id: 'g2', type: 'physical', from: 'purchase', purchasePrice: 350, playTime: 10, rating: 8, purchaseDate: '2024-05-01', status: 'playing' }),
+        game({ id: 'g3', type: 'steam', from: 'free', purchasePrice: 0, playTime: 50, rating: 10, purchaseDate: '2025-01-01', startDate: '2025-01-01', passDate: '2025-01-10', status: 'passed' }),
+        game({ id: 'd1', type: 'drama', from: 'subscription', purchasePrice: 30, playTime: 5, rating: 9, purchaseDate: '2025-02-01', startDate: '2025-02-01', passDate: '2025-02-10', status: 'passed' }),
+    ];
+
+    const annual = buildAnnualData(sample);
+    assert.deepEqual(annual.years, ['2024', '2025']);
+    // g2 is unsold physical, so netCost applies the 30 yuan estimate -> 200 + 30 = 230
+    assert.equal(annual.byYear['2024'].spend, 230);
+    assert.equal(annual.byYear['2024'].hours, 30);
+    assert.equal(annual.byYear['2024'].passed, 1);
+    assert.equal(annual.byYear['2025'].hours, 55);
+
+    const ratings = buildRatingDistribution(sample);
+    assert.equal(ratings.gameCounts['9'], 1);
+    assert.equal(ratings.gameCounts['8'], 1);
+    assert.equal(ratings.gameCounts['10'], 1);
+    assert.equal(ratings.dramaCounts['9'], 1);
+
+    const cph = buildPlatformCph(sample);
+    // Switch = 30 / 10 = 3.00/h, Steam = 200 / 20 = 10.00/h (free excluded)
+    assert.equal(cph[0].label, 'Switch');
+    assert.equal(cph[0].cph, 3);
+    assert.equal(cph[1].label, 'Steam');
+    assert.equal(cph[1].cph, 10);
 });
 
 test('chart signatures: Steam binding changes invalidate the monthly chart', () => {
@@ -256,46 +292,37 @@ test('markup: charts provide an empty-state element and accessible labels', () =
     for (const id of [
         'cost-distribution-empty', 'time-distribution-empty', 'game-sort-empty',
         'game-distribution-empty', 'monthly-trends-empty',
+        'annual-trends-empty', 'insights-chart-empty',
     ]) {
         assert.ok(html.includes(`id="${id}"`), `missing chart empty state #${id}`);
     }
     assert.match(html, /id="game-distribution-chart"[^>]*aria-label="[^"]+"/);
     assert.match(html, /id="monthly-trends-chart"[^>]*aria-label="[^"]+"/);
+    assert.match(html, /id="annual-trends-chart"[^>]*aria-label="[^"]+"/);
+    assert.match(html, /id="insights-chart"[^>]*aria-label="[^"]+"/);
 });
 
-test('layout: desktop overview is the restored 6-column, two-row arrangement', () => {
+test('layout: desktop two-screen Ant Design 5 arrangement', () => {
     const html = read('../../index.html');
-    const openingTag = (id) => html.match(new RegExp(`<section[^>]*id="${id}"[^>]*>`))?.[0] || '';
+    assert.ok(html.includes('id="screens-track"'), 'missing #screens-track');
+    assert.ok(html.includes('id="screen-1"'), 'missing #screen-1');
+    assert.ok(html.includes('id="screen-2"'), 'missing #screen-2');
 
-    // Row 1: cost KPI (1 col) + doughnuts (3 cols) + scatter (2 cols).
-    assert.match(openingTag('kpi-card-1'), /xl:col-span-1/, 'cost KPI opens the top row');
-    assert.match(openingTag('kpi-card-1'), /xl:row-start-1/, 'cost KPI sits on the top row');
-    assert.match(openingTag('chart-card-all-doughnuts'), /xl:col-span-3/, 'doughnuts sit beside the cost KPI');
-    assert.match(openingTag('chart-card-all-doughnuts'), /xl:col-start-2/, 'doughnuts start in column 2');
-    assert.match(openingTag('chart-card-all-doughnuts'), /xl:row-start-1/, 'doughnuts sit on the top row');
-    assert.match(openingTag('chart-card-2'), /xl:col-span-2/, 'scatter closes the top row');
-    assert.match(openingTag('chart-card-2'), /xl:col-start-5/, 'scatter starts in column 5');
-    assert.match(openingTag('chart-card-2'), /xl:row-start-1/, 'scatter sits on the top row');
+    const screen1Start = html.indexOf('id="screen-1"');
+    const screen2Start = html.indexOf('id="screen-2"');
+    assert.ok(screen1Start > 0 && screen2Start > screen1Start, 'screen-1 must precede screen-2');
 
-    // Row 2: games KPI + drama KPI + monthly trend.
-    assert.match(openingTag('kpi-card-2'), /xl:col-span-1/);
-    assert.match(openingTag('kpi-card-2'), /xl:row-start-2/);
-    assert.match(openingTag('kpi-card-3'), /xl:col-span-1/);
-    assert.match(openingTag('kpi-card-3'), /xl:row-start-2/);
-    assert.match(openingTag('chart-card-3'), /xl:col-span-4/, 'monthly trend closes the bottom row');
-    assert.match(openingTag('chart-card-3'), /xl:col-start-3/, 'monthly trend starts in column 3');
-    assert.match(openingTag('chart-card-3'), /xl:row-start-2/);
+    // Screen 1 holds the 3 KPI cards, monthly trends chart, and highlights card.
+    const s1 = html.slice(screen1Start, screen2Start);
+    for (const id of ['kpi-card-1', 'kpi-card-2', 'kpi-card-3', 'chart-card-3', 'highlights-card']) {
+        assert.ok(s1.includes(`id="${id}"`), `screen-1 missing #${id}`);
+    }
 
-    // Tablet (768-1279) stacks the charts full width in the pre-restore order.
-    assert.match(openingTag('chart-card-all-doughnuts'), /md:row-start-2/);
-    assert.match(openingTag('chart-card-2'), /md:row-start-3/);
-    assert.match(openingTag('chart-card-3'), /md:row-start-4/);
-
-    // DOM order drives the phone reading order: the main chart must come first.
-    const monthly = html.indexOf('id="chart-card-3"');
-    const scatter = html.indexOf('id="chart-card-2"');
-    const doughnuts = html.indexOf('id="chart-card-all-doughnuts"');
-    assert.ok(monthly < scatter && scatter < doughnuts, 'phone order should be monthly → scatter → doughnuts');
+    // Screen 2 holds the 2x2 detailed charts.
+    const s2 = html.slice(screen2Start);
+    for (const id of ['chart-card-distribution', 'chart-card-2', 'chart-card-annual', 'chart-card-insights']) {
+        assert.ok(s2.includes(`id="${id}"`), `screen-2 missing #${id}`);
+    }
 });
 
 test('scripts: main.js uses the tested filter, signature and list helpers', () => {
@@ -350,4 +377,34 @@ test('styles: contrast-safe KPI color and no perpetual achievement animation', (
     assert.match(css, /\.skip-link/);
     assert.match(css, /\.table-pagination\.is-visible/);
     assert.match(css, /\.toast-region/);
+});
+
+test('theme hygiene: zero legacy warm-stone or amber class remnants in index.html or js/', () => {
+    const rootDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
+    const jsFiles = [];
+    const walk = (dir) => {
+        for (const entry of readdirSync(dir)) {
+            const full = path.join(dir, entry);
+            if (statSync(full).isDirectory()) walk(full);
+            else if (full.endsWith('.js')) jsFiles.push(full);
+        }
+    };
+    walk(path.join(rootDir, 'js'));
+
+    const legacyRe = /\b(?:stone-\d+|bg-amber-\d+|text-amber-\d+|card-animation)\b/;
+    const hits = [];
+    for (const file of [path.join(rootDir, 'index.html'), ...jsFiles]) {
+        const text = readFileSync(file, 'utf8');
+        const match = text.match(legacyRe);
+        if (match) hits.push(`${path.relative(rootDir, file)}: ${match[0]}`);
+    }
+    assert.deepEqual(hits, [], `legacy theme classes remain: ${hits.join(', ')}`);
+});
+
+test('constants: ANTD_CHART_COLORS and STATUS_META expose complete design tokens', () => {
+    assert.equal(ANTD_CHART_COLORS.primary, '#1677ff');
+    assert.ok(Array.isArray(ANTD_CHART_COLORS.genrePalette) && ANTD_CHART_COLORS.genrePalette.length >= 8);
+    assert.deepEqual(STATUS_META.map((s) => s.key), ['playing', 'passed', 'backlog', 'abandoned']);
+    assert.equal(DRAMA_STATUS_MAP.playing, '在追');
+    assert.equal(DRAMA_STATUS_MAP.passed, '已看完');
 });

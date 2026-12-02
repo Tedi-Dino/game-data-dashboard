@@ -1,7 +1,7 @@
 import { items } from '../core/state.js';
 import { PLATFORM_COLORS, COST_TYPE_MAP, COST_COLOR_MAP, COST_LABEL_BY_TYPE } from '../config/constants.js';
 import { formatCurrency, escapeHTML, netCost } from '../core/utils.js';
-import { createExternalTooltip, renderOrUpdateChart, setChartEmptyState } from './setup.js';
+import { createExternalTooltip, renderDistributionRanking, renderOrUpdateChart, setChartEmptyState } from './setup.js';
 
 export const renderCostDistributionChart = () => {
     const rawData = {};
@@ -22,6 +22,17 @@ export const renderCostDistributionChart = () => {
     // Denominator for percentages: sum of magnitudes, otherwise mixed signs
     // produce meaningless (and possibly infinite) shares.
     const absTotal = sortedEntries.reduce((sum, [_, v]) => sum + Math.abs(v), 0);
+    const signedTotal = sortedEntries.reduce((sum, [_, v]) => sum + v, 0);
+
+    renderDistributionRanking({
+        centerValueId: 'dist-center-value-cost',
+        rankListId: 'dist-rank-list-cost',
+        entries: sortedEntries,
+        absTotal,
+        totalText: formatCurrency(signedTotal),
+        formatValue: (v) => formatCurrency(v),
+        getColor: (label) => PLATFORM_COLORS[COST_COLOR_MAP[label]] || '#bfbfbf',
+    });
 
     // Refreshed on every render so the tooltip formatter — which is created
     // once and reused across updates — never reads stale numbers.
@@ -37,14 +48,16 @@ export const renderCostDistributionChart = () => {
                 // sectors still reconcile with the "actual spend" KPI.
                 data: sortedEntries.map(([_, v]) => Math.abs(v)),
                 backgroundColor: sortedEntries.map(([l]) => PLATFORM_COLORS[COST_COLOR_MAP[l]]),
-                hoverOffset: 4
+                borderColor: '#ffffff',
+                borderWidth: 2,
+                hoverOffset: 5
             }]
         },
         options: {
             rotation: 0,
             responsive: true,
             maintainAspectRatio: false,
-            cutout: '60%',
+            cutout: '66%',
             plugins: {
                 legend: { display: false },
                 tooltip: {
@@ -69,8 +82,8 @@ export const renderCostDistributionChart = () => {
                             .sort((a, b) => b.value - a.value)
                             .slice(0, 5);
 
-                        let html = `<div class="font-bold text-base mb-2 border-b border-stone-200 pb-1 flex justify-between"><span>${escapeHTML(label)}</span><span>${formatCurrency(value)} (${percentage}%)</span></div>`;
-                        html += '<h4 class="font-semibold mt-2 mb-1">支出 Top 5</h4><ul class="text-sm">';
+                        let html = `<div class="tip-head"><span>${escapeHTML(label)}</span><span>${formatCurrency(value)} (${percentage}%)</span></div>`;
+                        html += '<h4 class="tip-title">支出 Top 5</h4><ul class="text-sm">';
                         topItems.forEach(item => {
                             html += `<li class="flex justify-between my-1"><span>${escapeHTML((item.name || '').substring(0, 20))}</span><strong>${formatCurrency(item.value)}</strong></li>`;
                         });
