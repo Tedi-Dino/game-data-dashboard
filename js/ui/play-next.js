@@ -36,7 +36,7 @@ export const setupPlayNextModal = () => {
         if (thinkingModeCheckbox) thinkingModeCheckbox.checked = thinking;
         if (!settingsStatus) return;
         settingsStatus.dataset.tone = 'ok';
-        settingsStatus.textContent = `✨ Firebase AI Logic · ${AI_MODEL}（${thinking ? '深度思考模式' : '标准模式'}）`;
+        settingsStatus.textContent = `✨ Firebase AI Logic · ${AI_MODEL}（思考深度：${thinking ? '中等 MEDIUM' : '最低 LOW'}）`;
     };
 
     // Settings toggle
@@ -145,11 +145,20 @@ export const setupPlayNextModal = () => {
     // --- AI recommendation request ---
     let aiRequestPending = false;
     let requestSeq = 0;
+    let elapsedTimer = null;
+
+    const clearElapsedTimer = () => {
+        if (elapsedTimer !== null) {
+            clearInterval(elapsedTimer);
+            elapsedTimer = null;
+        }
+    };
 
     // Escape and backdrop clicks must cancel an in-flight request too, and unlock the UI.
     onModalClose(playNextModal, () => {
         requestSeq += 1;
         aiRequestPending = false;
+        clearElapsedTimer();
         cancelAIRequest();
         if (aiPromptSendBtn) {
             aiPromptSendBtn.disabled = false;
@@ -163,17 +172,44 @@ export const setupPlayNextModal = () => {
         const mySeq = ++requestSeq;
 
         aiRequestPending = true;
+        clearElapsedTimer();
+        let streamingStarted = false;
+        const startedAt = Date.now();
+
         if (aiPromptSendBtn) {
             aiPromptSendBtn.disabled = true;
             aiPromptSendBtn.setAttribute('aria-busy', 'true');
         }
         if (aiRecommendationsList) {
             aiRecommendationsList.classList.remove('hidden');
-            aiRecommendationsList.innerHTML = '<div class="flex justify-center items-center h-24"><p class="text-stone-500 animate-pulse">🤖 正在向 AI 咨询中，请稍候…</p></div>';
+            aiRecommendationsList.innerHTML = '<div class="flex justify-center items-center h-24"><p id="ai-loading-text" class="text-stone-500 animate-pulse">🤖 正在向 AI 咨询中，请稍候…（已等待 0 秒）</p></div>';
         }
 
+        elapsedTimer = setInterval(() => {
+            if (mySeq !== requestSeq || !aiRequestPending) {
+                clearElapsedTimer();
+                return;
+            }
+            const loadingText = document.getElementById('ai-loading-text');
+            if (!loadingText) return;
+            const elapsed = Math.floor((Date.now() - startedAt) / 1000);
+            loadingText.textContent = streamingStarted
+                ? `🤖 AI 正在输出推荐结果…（已等待 ${elapsed} 秒）`
+                : `🤖 正在向 AI 咨询中，请稍候…（已等待 ${elapsed} 秒）`;
+        }, 1000);
+
         try {
-            const result = await getAIRecommendations(customPrompt);
+            const result = await getAIRecommendations(customPrompt, {
+                onChunk: () => {
+                    if (mySeq !== requestSeq || !aiRequestPending) return;
+                    streamingStarted = true;
+                    const loadingText = document.getElementById('ai-loading-text');
+                    if (loadingText) {
+                        const elapsed = Math.floor((Date.now() - startedAt) / 1000);
+                        loadingText.textContent = `🤖 AI 正在输出推荐结果…（已等待 ${elapsed} 秒）`;
+                    }
+                },
+            });
             if (mySeq !== requestSeq) return;
 
             if (!aiRecommendationsList) return;
@@ -205,6 +241,7 @@ export const setupPlayNextModal = () => {
             }
         } finally {
             if (mySeq === requestSeq) {
+                clearElapsedTimer();
                 aiRequestPending = false;
                 if (aiPromptSendBtn) {
                     aiPromptSendBtn.disabled = false;

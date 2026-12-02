@@ -26,8 +26,8 @@ export const setThinkingMode = (enabled) => {
 // Active AbortController for cancelling in-flight requests
 let activeAbortController = null;
 
-const AI_REQUEST_TIMEOUT_MS = 60 * 1000;
-const AI_THINKING_TIMEOUT_MS = 95 * 1000;
+const AI_REQUEST_TIMEOUT_MS = 120 * 1000;
+const AI_THINKING_TIMEOUT_MS = 180 * 1000;
 const MAX_PROMPT_LENGTH = 500;
 
 const RECOMMENDATION_SCHEMA = Schema.array({
@@ -113,7 +113,10 @@ const formatAIError = (error, wasTimedOut, timeoutSeconds) => {
         || combined.includes('permission-denied')
         || combined.includes('api-not-enabled')
     ) {
-        return '调用 AI 服务失败：请确认人机验证（App Check / Google reCAPTCHA）已通过，且控制台已开通 Firebase AI Logic（Gemini Developer API）。';
+        const rawDetail = (code || message).replace(/\s+/g, ' ').trim();
+        const shortDetail = rawDetail.length > 160 ? `${rawDetail.slice(0, 160)}...` : rawDetail;
+        const suffix = shortDetail ? `（${shortDetail}）` : '';
+        return `调用 AI 服务失败：请确认人机验证（App Check / Google reCAPTCHA）已通过，且控制台已开通 Firebase AI Logic（Gemini Developer API）。${suffix}`;
     }
     if (combined.includes('429') || combined.includes('resource-exhausted') || combined.includes('quota')) {
         return 'AI 请求过于频繁或配额已达上限，请稍后再试。';
@@ -128,9 +131,10 @@ const formatAIError = (error, wasTimedOut, timeoutSeconds) => {
  * Get AI game recommendations directly via Firebase AI Logic (Gemini Developer API).
  * Protected server-side by Firebase Authentication (admin-only) + App Check.
  * @param {string} customPrompt
+ * @param {{ onChunk?: () => void }} [options]
  * @returns {Promise<{ recommendations?: Array, error?: string }>}
  */
-export const getAIRecommendations = async (customPrompt = '') => {
+export const getAIRecommendations = async (customPrompt = '', { onChunk } = {}) => {
     if (!auth?.currentUser) {
         return { error: '请先使用管理员账号登录后再使用 AI 推荐功能。' };
     }
@@ -164,20 +168,38 @@ export const getAIRecommendations = async (customPrompt = '') => {
             model: AI_MODEL,
             generationConfig: {
                 temperature: 0.3,
-                maxOutputTokens: thinking ? 4096 : 2000,
+                maxOutputTokens: thinking ? 8192 : 4096,
                 responseMimeType: 'application/json',
                 responseSchema: RECOMMENDATION_SCHEMA,
                 thinkingConfig: {
-                    thinkingLevel: thinking ? ThinkingLevel.HIGH : ThinkingLevel.LOW,
+                    // gemini-4-hydrogen supports LOW/MEDIUM/HIGH/XHIGH (not MINIMAL)
+                    thinkingLevel: thinking ? ThinkingLevel.MEDIUM : ThinkingLevel.LOW,
                 },
             },
         });
 
-        const result = await model.generateContent(prompt, {
+        const streamResult = await model.generateContentStream(prompt, {
             signal: controller.signal,
             timeout: timeoutMs,
         });
-        const textContent = result?.response?.text?.() || '';
+
+        let streamedText = '';
+        let notifiedChunk = false;
+        for await (const chunk of streamResult.stream) {
+            const piece = typeof chunk?.text === 'function' ? chunk.text() : '';
+            if (piece) {
+                streamedText += piece;
+                if (!notifiedChunk) {
+                    notifiedChunk = true;
+                    if (typeof onChunk === 'function') {
+                        try { onChunk(); } catch {}
+                    }
+                }
+            }
+        }
+
+        const finalResponse = await streamResult.response;
+        const textContent = finalResponse?.text?.() || streamedText;
         if (!textContent) {
             return { error: 'Gemini AI 返回了空响应。' };
         }

@@ -34,7 +34,7 @@ The following fields are interpolated into the prompt template:
 | `passedDramas` | items.filter(status===passed, drama) | Each line: 《名称》 (用户评分: X/10, 类型: sort) |
 | `unpassedDramas` | items.filter(status!==passed, drama) | Each line: 《名称》 (状态: statusLabel) |
 | `customPrompt` | User input from modal | Free-text extra requirements (<= 500 chars) |
-| `thinking` | Toggle from UI | Boolean: `ThinkingLevel.HIGH` vs `ThinkingLevel.LOW` |
+| `thinking` | Toggle from UI | Boolean: `ThinkingLevel.MEDIUM` vs `ThinkingLevel.LOW` (`gemini-4-hydrogen` does not support `MINIMAL`) |
 
 ### Full Prompt Structure
 
@@ -54,10 +54,11 @@ Stored in `buildPrompt()` in `js/services/recommendations.js`:
 | Parameter | Value |
 |-----------|-------|
 | Model | `gemini-4-hydrogen` |
-| Max output tokens | 2000 (standard) / 4096 (thinking mode) |
+| Endpoint | `model.generateContentStream` |
+| Max output tokens | 4096 (standard) / 8192 (thinking mode) |
 | Temperature | 0.3 |
 | Response format | `application/json` + `RECOMMENDATION_SCHEMA` |
-| Thinking config | `ThinkingLevel.LOW` (default) / `ThinkingLevel.HIGH` (thinking mode) |
+| Thinking config | `ThinkingLevel.LOW` (default, lowest supported) / `ThinkingLevel.MEDIUM` (thinking mode) |
 
 ## Output Contract
 
@@ -99,6 +100,6 @@ Stored in `buildPrompt()` in `js/services/recommendations.js`:
 | Extra text before/after JSON | Bracket-depth parsing extracts array |
 | Missing `type` field | Defaulted to `游戏` |
 | Invalid JSON | Returns error message |
-| Aborted / timed-out request | Returns cancellation or timeout message (60s / 95s) |
+| Aborted / timed-out request | Returns cancellation or timeout message (120s / 180s) |
 | App Check / 403 / 401 / 429 | Returns actionable localized error message |
 | Empty unpassed lists | Returns congratulations message |

@@ -94,8 +94,8 @@ describe('outbound API calls are bounded', () => {
 
     it('browser Firebase AI Logic requests enforce explicit timeouts and abort cleanup', () => {
         const src = read('js/services/recommendations.js');
-        assert.match(src, /const AI_REQUEST_TIMEOUT_MS = 60 \* 1000/);
-        assert.match(src, /const AI_THINKING_TIMEOUT_MS = 95 \* 1000/);
+        assert.match(src, /const AI_REQUEST_TIMEOUT_MS = 120 \* 1000/);
+        assert.match(src, /const AI_THINKING_TIMEOUT_MS = 180 \* 1000/);
         assert.match(src, /setTimeout\(\(\) => \{/);
         assert.match(src, /controller\.abort\(\)/);
         assert.match(src, /clearTimeout\(timeoutId\)/);

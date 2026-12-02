@@ -108,9 +108,10 @@ disabled and `tools/steam_sync/sync.mjs` handles Steam sync locally.)*
   applies it afterwards. Dropping that snapshot left the table and charts stuck
   on pre-import (or mid-delete) data.
 - **Firebase AI Logic** calls `gemini-4-hydrogen` directly from the admin's
-  browser, guarded server-side by single-admin Firebase Authentication
-  (`Authenticated-Users Mode` enforced) and App Check (`useLimitedUseAppCheckTokens`),
-  with an explicit 60s/95s abort timeout. No API key is stored in `localStorage`.
+  browser via `generateContentStream` (`ThinkingLevel.LOW` / `MEDIUM`), guarded
+  server-side by single-admin Firebase Authentication (`Authenticated-Users Mode`
+  enforced) and App Check (`useLimitedUseAppCheckTokens`), with an explicit
+  120s/180s abort timeout. No API key is stored in `localStorage`.
 
 ## Repository Hygiene (2026-10-25 maintenance)
 
